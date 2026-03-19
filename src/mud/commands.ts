@@ -1,4 +1,15 @@
 import type { Session, CommandResult, CommandDef } from "./types.js";
+import type { MudEngine } from "./engine.js";
+import type { Database } from "../db/index.js";
+import type { Bus } from "../event-bus.js";
+import { lookCommand, goCommand, mapCommand } from "./commands/navigation.js";
+import {
+  createCommand,
+  addWidgetCommand,
+  budgetCommand,
+  connectCommand,
+  permissionsCommand,
+} from "./commands/kingdom-cmds.js";
 
 export type ParseResult = {
   command: string;
@@ -79,15 +90,31 @@ export class CommandRegistry {
   }
 
   /**
-   * Placeholder — will be filled in by later tasks (Task 5+).
-   * Registers all standard game commands into this registry.
+   * Register all standard game commands into this registry.
+   * Orchestrator, budget, and connectors are wired in later tasks.
    */
   registerAll(
-    _engine: unknown,
+    engine: MudEngine,
     _orchestrator: unknown,
     _budget: unknown,
-    _connectors: unknown
+    _connectors: unknown,
+    db?: Database,
+    bus?: Bus
   ): void {
-    // populated in task 5+
+    // Navigation commands
+    this.register(lookCommand(engine));
+    this.register(goCommand(engine));
+    this.register(mapCommand(engine));
+
+    // Kingdom management commands (require db + bus)
+    if (db && bus) {
+      this.register(createCommand(db, bus));
+      this.register(connectCommand(db));
+    }
+    if (db) {
+      this.register(addWidgetCommand(db));
+      this.register(budgetCommand(db));
+      this.register(permissionsCommand(db));
+    }
   }
 }
