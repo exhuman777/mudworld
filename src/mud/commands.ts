@@ -2,6 +2,9 @@ import type { Session, CommandResult, CommandDef } from "./types.js";
 import type { MudEngine } from "./engine.js";
 import type { Database } from "../db/index.js";
 import type { Bus } from "../event-bus.js";
+import type { AgentOrchestrator } from "../agents/orchestrator.js";
+import type { BudgetTracker } from "../agents/budget.js";
+import type { ProcessScanner } from "../agents/scanner.js";
 import { lookCommand, goCommand, mapCommand } from "./commands/navigation.js";
 import {
   createCommand,
@@ -10,6 +13,26 @@ import {
   connectCommand,
   permissionsCommand,
 } from "./commands/kingdom-cmds.js";
+import {
+  scanCommand,
+  recruitCommand,
+  registerCommand,
+  dismissCommand,
+  assignCommand,
+  tasksCommand,
+  reassignCommand,
+  pauseCommand,
+  resumeCommand,
+  inspectCommand,
+  agentsCommand,
+  costsCommand,
+  logsCommand,
+  stationCommand,
+  summonCommand,
+  tellCommand,
+  broadcastCommand,
+  reportCommand,
+} from "./commands/agent-cmds.js";
 
 export type ParseResult = {
   command: string;
@@ -91,15 +114,15 @@ export class CommandRegistry {
 
   /**
    * Register all standard game commands into this registry.
-   * Orchestrator, budget, and connectors are wired in later tasks.
    */
   registerAll(
     engine: MudEngine,
-    _orchestrator: unknown,
-    _budget: unknown,
-    _connectors: unknown,
+    orchestrator?: AgentOrchestrator,
+    budget?: BudgetTracker,
+    _connectors?: unknown,
     db?: Database,
-    bus?: Bus
+    bus?: Bus,
+    scanner?: ProcessScanner
   ): void {
     // Navigation commands
     this.register(lookCommand(engine));
@@ -115,6 +138,40 @@ export class CommandRegistry {
       this.register(addWidgetCommand(db));
       this.register(budgetCommand(db));
       this.register(permissionsCommand(db));
+    }
+
+    // Agent management commands (require orchestrator)
+    if (orchestrator) {
+      this.register(recruitCommand(orchestrator));
+      this.register(registerCommand(orchestrator));
+      this.register(dismissCommand(orchestrator));
+      this.register(assignCommand(orchestrator));
+      this.register(tasksCommand(orchestrator));
+      this.register(reassignCommand(orchestrator));
+      this.register(pauseCommand(orchestrator));
+      this.register(resumeCommand(orchestrator));
+      this.register(inspectCommand(orchestrator));
+      this.register(agentsCommand(orchestrator));
+      this.register(summonCommand(orchestrator));
+      this.register(reportCommand(orchestrator));
+
+      if (db) {
+        this.register(stationCommand(orchestrator, db));
+        this.register(logsCommand(db));
+      }
+
+      if (budget) {
+        this.register(costsCommand(orchestrator, budget));
+      }
+    }
+
+    if (bus) {
+      this.register(tellCommand(bus));
+      this.register(broadcastCommand(bus));
+    }
+
+    if (scanner) {
+      this.register(scanCommand(scanner));
     }
   }
 }
