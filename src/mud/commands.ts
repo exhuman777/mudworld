@@ -6,7 +6,7 @@ import type { AgentOrchestrator } from "../agents/orchestrator.js";
 import type { BudgetTracker } from "../agents/budget.js";
 import type { ProcessScanner } from "../agents/scanner.js";
 import { lookCommand, goCommand, mapCommand } from "./commands/navigation.js";
-import { panel, amber, dim, boldAmber } from "./display.js";
+import { panel, amber, dim, boldAmber, gray, cyan } from "./display.js";
 import {
   createCommand,
   addWidgetCommand,
@@ -100,7 +100,7 @@ export class CommandRegistry {
   }
 
   async execute(name: string, session: Session, args: string[]): Promise<CommandResult> {
-    // Direction shortcuts: bare direction → "go <direction>"
+    // Direction shortcuts: bare direction -> "go <direction>"
     const directionAliases: Record<string, string> = {
       north: "north", south: "south", east: "east", west: "west",
       n: "north", s: "south", e: "east", w: "west",
@@ -112,14 +112,30 @@ export class CommandRegistry {
       if (goDef) return goDef.handler(session, [alias, ...args]);
     }
 
+    // Exact match
     const def = this.commands.get(name);
-    if (!def) {
-      return {
-        success: false,
-        output: `Unknown command: "${name}". Type "help" for available commands.`,
-      };
+    if (def) return def.handler(session, args);
+
+    // Prefix match: any unique prefix resolves to the command
+    const lower = name.toLowerCase();
+    if (lower.length >= 2) {
+      const matches = this.getNames().filter((n) => n.startsWith(lower));
+      if (matches.length === 1) {
+        const matched = this.commands.get(matches[0])!;
+        return matched.handler(session, args);
+      }
+      if (matches.length > 1) {
+        return {
+          success: false,
+          output: `Ambiguous: "${name}" matches ${matches.map((m) => amber(m)).join(", ")}. Be more specific.`,
+        };
+      }
     }
-    return def.handler(session, args);
+
+    return {
+      success: false,
+      output: `Unknown command: "${name}". Type ${amber("help")} for available commands.`,
+    };
   }
 
   getAll(): CommandDef[] {
@@ -198,7 +214,9 @@ export class CommandRegistry {
       this.register(scanCommand(scanner));
     }
 
-    // Help command — grouped by category in a panel
+    // -----------------------------------------------------------------------
+    // Help command -- grouped by workflow, with shortcuts shown
+    // -----------------------------------------------------------------------
     const registry = this;
     this.register({
       name: "help",
@@ -206,52 +224,103 @@ export class CommandRegistry {
       usage: "help [command]",
       async handler(_session: Session, args: string[]): Promise<CommandResult> {
         const allCmds = registry.getAll();
+
+        // Single command detail
         if (args.length > 0) {
-          const target = allCmds.find((c) => c.name === args[0]);
+          const query = args[0].toLowerCase();
+          // Exact or prefix match
+          let target = allCmds.find((c) => c.name === query);
+          if (!target) {
+            const matches = allCmds.filter((c) => c.name.startsWith(query));
+            if (matches.length === 1) target = matches[0];
+          }
           if (!target) {
             return { success: false, output: `Unknown command: "${args[0]}"` };
           }
+          // Find shortest unique prefix
+          const short = shortestPrefix(target.name, registry.getNames());
+          const shortHint = short.length < target.name.length ? gray(`  (short: ${short})`) : "";
           return {
             success: true,
-            output: `${amber(target.name)} ${dim("-")} ${target.description}\n${dim("Usage:")} ${target.usage}`,
+            output: `${amber(target.name)}${shortHint} ${dim("-")} ${target.description}\n${dim("Usage:")} ${target.usage}`,
           };
         }
 
-        const navigation = ["look", "go", "map"];
-        const kingdom = ["create", "setup", "add-widget", "budget", "connect", "permissions"];
-        const agentCmds = [
-          "agents", "recruit", "register", "dismiss", "inspect", "report",
-          "assign", "tasks", "reassign", "pause", "resume",
-          "station", "summon", "scan", "costs", "logs",
-          "tell", "broadcast",
-          "prompt", "equip",
-        ];
-        const utility = ["help", "skills"];
-
         const cmdMap = new Map(allCmds.map((c) => [c.name, c]));
+        const names = registry.getNames();
 
-        function formatGroup(title: string, names: string[]): string {
-          const lines: string[] = [boldAmber(title)];
-          for (const name of names) {
-            const cmd = cmdMap.get(name);
-            if (cmd) {
-              lines.push(`  ${amber(cmd.name.padEnd(14))} ${cmd.description}`);
-            }
-          }
-          return lines.join("\n");
+        function formatCmd(name: string): string {
+          const cmd = cmdMap.get(name);
+          if (!cmd) return "";
+          const short = shortestPrefix(name, names);
+          const shortLabel = short.length < name.length
+            ? `${amber(short)}${dim(name.slice(short.length))}`
+            : amber(name);
+          return `  ${shortLabel.padEnd(14 + 20)} ${cmd.description}`;
+          // extra 20 accounts for ANSI codes in shortLabel
         }
 
-        const groups = [
-          formatGroup("Navigation", navigation),
-          formatGroup("Kingdom", kingdom),
-          formatGroup("Agents", agentCmds),
-          formatGroup("Utility", utility),
+        // Reformat: fixed-width command column using manual padding
+        function formatLine(name: string): string {
+          const cmd = cmdMap.get(name);
+          if (!cmd) return "";
+          const short = shortestPrefix(name, names);
+          const shortStr = short.length < name.length ? gray(short) : "";
+          const nameCol = `${amber(name)}${shortStr ? "  " + shortStr : ""}`;
+          // Calculate visible padding
+          const visLen = name.length + (shortStr ? 2 + short.length : 0);
+          const pad = Math.max(1, 18 - visLen);
+          return `  ${nameCol}${" ".repeat(pad)}${cmd.description}`;
+        }
+
+        // Workflow-based groups
+        const groups: [string, string, string[]][] = [
+          ["Moving Around", "Navigate your kingdom", ["look", "go", "map"]],
+          ["Building", "Create and configure spaces", ["setup", "create", "add-widget", "connect", "budget", "permissions"]],
+          ["Agent Lifecycle", "Recruit, manage, remove agents", ["recruit", "register", "dismiss", "pause", "resume"]],
+          ["Agent Config", "Customize and position agents", ["prompt", "equip", "station", "summon", "inspect"]],
+          ["Tasks & Comms", "Assign work and communicate", ["assign", "tasks", "reassign", "tell", "broadcast"]],
+          ["Monitoring", "Observe your kingdom", ["agents", "report", "costs", "logs", "scan"]],
+          ["Reference", "Help and skills", ["help", "skills"]],
         ];
 
-        const content = groups.join("\n\n") + "\n\n" + dim('Directions (n/s/e/w/u/d) work as shortcuts for "go <direction>".');
+        const sections: string[] = [];
+        for (const [title, subtitle, cmds] of groups) {
+          const lines: string[] = [];
+          lines.push(`${boldAmber(title)} ${dim("-- " + subtitle)}`);
+          for (const name of cmds) {
+            const line = formatLine(name);
+            if (line) lines.push(line);
+          }
+          sections.push(lines.join("\n"));
+        }
 
-        return { success: true, output: panel("COMMANDS", content) };
+        const footer = [
+          "",
+          dim("Shortcuts:"),
+          dim("  Directions    n s e w u d"),
+          dim("  Any command   type first 2-3 letters (unique prefix)"),
+          dim('                e.g. "rec" = recruit, "ins" = inspect, "agt" = agents'),
+          dim("  Tab           autocomplete command names"),
+          dim("  Arrow up      previous command"),
+        ].join("\n");
+
+        return { success: true, output: panel("COMMANDS", sections.join("\n\n") + footer) };
       },
     });
   }
+}
+
+/**
+ * Find the shortest prefix of `name` that uniquely identifies it
+ * among all `allNames`. Minimum 2 chars.
+ */
+function shortestPrefix(name: string, allNames: string[]): string {
+  const others = allNames.filter((n) => n !== name);
+  for (let len = 2; len < name.length; len++) {
+    const prefix = name.slice(0, len);
+    const conflicts = others.filter((n) => n.startsWith(prefix));
+    if (conflicts.length === 0) return prefix;
+  }
+  return name;
 }
