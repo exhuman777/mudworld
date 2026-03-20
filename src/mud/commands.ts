@@ -98,6 +98,18 @@ export class CommandRegistry {
   }
 
   async execute(name: string, session: Session, args: string[]): Promise<CommandResult> {
+    // Direction shortcuts: bare direction → "go <direction>"
+    const directionAliases: Record<string, string> = {
+      north: "north", south: "south", east: "east", west: "west",
+      n: "north", s: "south", e: "east", w: "west",
+      up: "up", down: "down", u: "up", d: "down",
+    };
+    const alias = directionAliases[name.toLowerCase()];
+    if (alias) {
+      const goDef = this.commands.get("go");
+      if (goDef) return goDef.handler(session, [alias, ...args]);
+    }
+
     const def = this.commands.get(name);
     if (!def) {
       return {
@@ -173,5 +185,30 @@ export class CommandRegistry {
     if (scanner) {
       this.register(scanCommand(scanner));
     }
+
+    // Help command — lists all registered commands
+    const registry = this;
+    this.register({
+      name: "help",
+      description: "Show available commands",
+      usage: "help [command]",
+      async handler(_session: Session, args: string[]): Promise<CommandResult> {
+        const allCmds = registry.getAll();
+        if (args.length > 0) {
+          const target = allCmds.find((c) => c.name === args[0]);
+          if (!target) {
+            return { success: false, output: `Unknown command: "${args[0]}"` };
+          }
+          return { success: true, output: `${target.name} - ${target.description}\nUsage: ${target.usage}` };
+        }
+        const lines = allCmds
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((c) => `  ${c.name.padEnd(14)} ${c.description}`);
+        return {
+          success: true,
+          output: `Available commands:\n${lines.join("\n")}\n\nDirections (n/s/e/w) work as shortcuts for "go <direction>".`,
+        };
+      },
+    });
   }
 }
