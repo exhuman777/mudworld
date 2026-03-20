@@ -19,7 +19,8 @@ export interface WebConfig {
 
 export interface AppConfig {
   web: WebConfig;
-  kingdom: { name: string };
+  kingdom: { name: string; id: string };
+  defaultRoomId: string;
 }
 
 function authMiddleware(token: string) {

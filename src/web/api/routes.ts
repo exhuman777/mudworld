@@ -9,15 +9,12 @@ import type { Session } from "../../mud/types.js";
 import { parse } from "../../mud/commands.js";
 
 export interface RouteConfig {
-  kingdom: { name: string };
+  kingdom: { name: string; id: string };
+  defaultRoomId: string;
 }
 
-// A shared web session for command execution — no per-user room tracking yet
-const webSession: Session = {
-  userId: "web-king",
-  currentRoomId: "",
-  username: "king",
-};
+// Initialized once per server start with the default room from boot
+let webSession: Session;
 
 export function createApiRouter(
   engine: MudEngine,
@@ -28,6 +25,13 @@ export function createApiRouter(
   config: RouteConfig
 ): Router {
   const router = Router();
+
+  // Initialize shared web session with default room from boot
+  webSession = {
+    userId: "web-king",
+    currentRoomId: config.defaultRoomId,
+    username: "king",
+  };
 
   // GET /api/kingdom
   router.get("/kingdom", (_req: Request, res: Response): void => {
@@ -62,7 +66,7 @@ export function createApiRouter(
   // GET /api/agents
   router.get("/agents", async (req: Request, res: Response): Promise<void> => {
     try {
-      const kingdomId = (req.query.kingdomId as string) || "default";
+      const kingdomId = (req.query.kingdomId as string) || config.kingdom.id;
       const agents = await orchestrator.listAgents(kingdomId);
       res.json(agents);
     } catch (err) {
@@ -128,7 +132,7 @@ export function createApiRouter(
   // GET /api/map
   router.get("/map", async (req: Request, res: Response): Promise<void> => {
     try {
-      const kingdomId = (req.query.kingdomId as string) || "default";
+      const kingdomId = (req.query.kingdomId as string) || config.kingdom.id;
       const map = await engine.getKingdomMap(kingdomId);
       res.json(map);
     } catch (err) {

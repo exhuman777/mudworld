@@ -100,7 +100,8 @@ async function boot() {
   const webServer = await startWebServer(
     {
       web: config.web,
-      kingdom: { name: config.kingdom.name },
+      kingdom: { name: config.kingdom.name, id: kingdom.id },
+      defaultRoomId,
     },
     engine,
     orchestrator,
