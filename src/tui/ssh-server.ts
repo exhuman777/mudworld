@@ -2,7 +2,6 @@ import { Server, utils } from "ssh2";
 import type { Connection, ServerChannel } from "ssh2";
 import * as fs from "fs";
 import * as path from "path";
-import * as readline from "readline";
 import type { MudEngine } from "../mud/engine.js";
 import type { CommandRegistry } from "../mud/commands.js";
 import type { AgentOrchestrator } from "../agents/orchestrator.js";
@@ -81,26 +80,132 @@ function handleSession(
       write(renderPrompt());
     });
 
-  // Set up readline-like line buffer for input processing
+  // Input state
   let lineBuffer = "";
+  const history: string[] = [];
+  let historyIndex = -1;
+  let escSeq = "";
+
+  // Clear the current line on terminal and rewrite it
+  function redrawLine(): void {
+    // Move cursor to start of line, clear it, rewrite prompt + buffer
+    write(`\r\x1b[K${renderPrompt()}${lineBuffer}`);
+  }
+
+  // Tab completion
+  function handleTab(): void {
+    const parts = lineBuffer.split(" ");
+    const isFirstWord = parts.length <= 1;
+
+    if (isFirstWord) {
+      // Complete command name
+      const partial = parts[0].toLowerCase();
+      const names = registry.getNames();
+      const matches = partial
+        ? names.filter((n) => n.startsWith(partial))
+        : names;
+
+      if (matches.length === 0) return;
+
+      if (matches.length === 1) {
+        // Single match -- complete it with trailing space
+        lineBuffer = matches[0] + " ";
+        redrawLine();
+      } else {
+        // Multiple matches -- find common prefix then show options
+        const prefix = commonPrefix(matches);
+        if (prefix.length > partial.length) {
+          lineBuffer = prefix;
+          redrawLine();
+        } else {
+          // Show all matches
+          writeln("");
+          writeln(dim(matches.join("  ")));
+          write(renderPrompt() + lineBuffer);
+        }
+      }
+    } else {
+      // After command name -- show usage hint
+      const cmdName = parts[0].toLowerCase();
+      const cmd = registry.get(cmdName);
+      if (cmd) {
+        writeln("");
+        writeln(dim(`Usage: ${cmd.usage}`));
+        write(renderPrompt() + lineBuffer);
+      }
+    }
+  }
+
+  function commonPrefix(strs: string[]): string {
+    if (strs.length === 0) return "";
+    let prefix = strs[0];
+    for (let i = 1; i < strs.length; i++) {
+      while (!strs[i].startsWith(prefix)) {
+        prefix = prefix.slice(0, -1);
+      }
+    }
+    return prefix;
+  }
 
   session.on("data", (data: Buffer) => {
     const input = data.toString("utf8");
 
-    for (const char of input) {
+    for (let i = 0; i < input.length; i++) {
+      const char = input[i];
       const code = char.charCodeAt(0);
 
-      // Handle backspace
+      // Collect escape sequences (arrow keys etc.)
+      if (escSeq) {
+        escSeq += char;
+        // Arrow keys are \x1b[A through \x1b[D (3 chars total)
+        if (escSeq.length >= 3) {
+          if (escSeq === "\x1b[A") {
+            // Arrow up -- previous command
+            if (history.length > 0 && historyIndex < history.length - 1) {
+              historyIndex++;
+              lineBuffer = history[history.length - 1 - historyIndex];
+              redrawLine();
+            }
+          } else if (escSeq === "\x1b[B") {
+            // Arrow down -- next command
+            if (historyIndex > 0) {
+              historyIndex--;
+              lineBuffer = history[history.length - 1 - historyIndex];
+              redrawLine();
+            } else if (historyIndex === 0) {
+              historyIndex = -1;
+              lineBuffer = "";
+              redrawLine();
+            }
+          }
+          // Ignore left/right arrows for now
+          escSeq = "";
+        }
+        continue;
+      }
+
+      // Start of escape sequence
+      if (code === 27) {
+        escSeq = "\x1b";
+        continue;
+      }
+
+      // Tab
+      if (code === 9) {
+        handleTab();
+        continue;
+      }
+
+      // Backspace
       if (code === 127 || code === 8) {
         if (lineBuffer.length > 0) {
           lineBuffer = lineBuffer.slice(0, -1);
-          // Erase character on terminal
           session.write("\x08 \x08");
         }
         continue;
       }
 
-      // Handle ctrl+c
+      // Ctrl+C
       if (code === 3) {
         writeln("");
         writeln(dim("Disconnecting..."));
@@ -108,15 +213,29 @@ function handleSession(
         return;
       }
 
-      // Handle enter
+      // Ctrl+U -- clear line
+      if (code === 21) {
+        lineBuffer = "";
+        redrawLine();
+        continue;
+      }
+
+      // Enter
       if (char === "\r" || char === "\n") {
         writeln("");
         const line = lineBuffer.trim();
         lineBuffer = "";
+        historyIndex = -1;
 
         if (!line) {
           write(renderPrompt());
           continue;
+        }
+
+        // Add to history (avoid duplicates at top)
+        if (history.length === 0 || history[history.length - 1] !== line) {
+          history.push(line);
+          if (history.length > 50) history.shift();
         }
 
         const parsed = parse(line);
@@ -129,7 +248,6 @@ function handleSession(
           .execute(parsed.command, mudSession, parsed.args)
           .then((result) => {
             if (result.output) {
-              // Write each line with \r\n for proper terminal display
               const outputLines = result.output.split("\n");
               for (const l of outputLines) {
                 writeln(l);
@@ -149,7 +267,7 @@ function handleSession(
       // Regular printable character
       if (code >= 32 && code < 127) {
         lineBuffer += char;
-        session.write(char); // local echo
+        session.write(char);
       }
     }
   });

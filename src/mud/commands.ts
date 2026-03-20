@@ -14,6 +14,7 @@ import {
   connectCommand,
   permissionsCommand,
 } from "./commands/kingdom-cmds.js";
+import { setupCommand, skillsCommand } from "./commands/setup-cmds.js";
 import {
   scanCommand,
   recruitCommand,
@@ -125,6 +126,10 @@ export class CommandRegistry {
     return Array.from(this.commands.values());
   }
 
+  getNames(): string[] {
+    return Array.from(this.commands.keys());
+  }
+
   /**
    * Register all standard game commands into this registry.
    */
@@ -146,12 +151,16 @@ export class CommandRegistry {
     if (db && bus) {
       this.register(createCommand(db, bus));
       this.register(connectCommand(db));
+      this.register(setupCommand(db, bus));
     }
     if (db) {
       this.register(addWidgetCommand(db));
       this.register(budgetCommand(db));
       this.register(permissionsCommand(db));
     }
+
+    // Skills listing (no deps)
+    this.register(skillsCommand());
 
     // Agent management commands (require orchestrator)
     if (orchestrator) {
@@ -207,14 +216,14 @@ export class CommandRegistry {
         }
 
         const navigation = ["look", "go", "map"];
-        const kingdom = ["create", "add-widget", "budget", "connect", "permissions"];
+        const kingdom = ["create", "setup", "add-widget", "budget", "connect", "permissions"];
         const agentCmds = [
           "agents", "recruit", "register", "dismiss", "inspect", "report",
           "assign", "tasks", "reassign", "pause", "resume",
           "station", "summon", "scan", "costs", "logs",
           "tell", "broadcast",
         ];
-        const utility = ["help"];
+        const utility = ["help", "skills"];
 
         const cmdMap = new Map(allCmds.map((c) => [c.name, c]));
 
