@@ -1,29 +1,13 @@
 import type { MudEngine } from "../engine.js";
-import type { RoomView, CommandDef } from "../types.js";
-
-function renderRoomView(view: RoomView): string {
-  const lines: string[] = [];
-
-  lines.push(view.name.toUpperCase());
-  lines.push(view.description);
-
-  if (view.agents.length > 0) {
-    const agentList = view.agents.map((a) => `${a.name} (${a.status})`).join(", ");
-    lines.push(`Agents here: ${agentList}`);
-  }
-
-  if (view.exits.length > 0) {
-    const exitList = view.exits.map((e) => `[${e.label}] ${e.direction}`).join(", ");
-    lines.push(`Exits: ${exitList}`);
-  }
-
-  if (view.widgets.length > 0) {
-    const widgetList = view.widgets.map((w) => w.name).join(", ");
-    lines.push(`Objects: ${widgetList}`);
-  }
-
-  return lines.join("\n");
-}
+import type { CommandDef } from "../types.js";
+import {
+  renderRoom,
+  panel,
+  boldAmber,
+  dim,
+  amber,
+  errorMsg,
+} from "../display.js";
 
 export function lookCommand(engine: MudEngine): CommandDef {
   return {
@@ -33,9 +17,10 @@ export function lookCommand(engine: MudEngine): CommandDef {
     handler: async (session) => {
       try {
         const view = await engine.getRoomView(session.currentRoomId);
-        return { success: true, output: renderRoomView(view) };
+        const content = renderRoom(view);
+        return { success: true, output: panel(view.name.toUpperCase(), content) };
       } catch (err) {
-        return { success: false, output: `look failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`look failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -48,7 +33,7 @@ export function goCommand(engine: MudEngine): CommandDef {
     usage: "go <direction|label>",
     handler: async (session, args) => {
       if (args.length === 0) {
-        return { success: false, output: "Usage: go <direction|label>" };
+        return { success: false, output: errorMsg("Usage: go <direction|label>") };
       }
       return engine.moveToRoom(session, args[0]);
     },
@@ -65,32 +50,32 @@ export function mapCommand(engine: MudEngine): CommandDef {
       try {
         const provinces = await engine.getKingdomMap(kingdomId);
         if (provinces.length === 0) {
-          return { success: false, output: "No provinces found for this kingdom." };
+          return { success: false, output: errorMsg("No provinces found for this kingdom.") };
         }
 
-        const lines: string[] = ["KINGDOM MAP", ""];
+        const lines: string[] = [];
         for (let pi = 0; pi < provinces.length; pi++) {
           const p = provinces[pi];
           const isLastProvince = pi === provinces.length - 1;
-          const provinceBranch = isLastProvince ? "\\--" : "+--";
-          lines.push(`${provinceBranch} [${p.name.toUpperCase()}]`);
+          const branch = isLastProvince ? "\u2514\u2500\u2500" : "\u251c\u2500\u2500";
+          lines.push(`${branch} ${boldAmber(`[${p.name.toUpperCase()}]`)}`);
 
-          const indent = isLastProvince ? "    " : "|   ";
+          const indent = isLastProvince ? "    " : "\u2502   ";
           for (let ri = 0; ri < p.rooms.length; ri++) {
             const r = p.rooms[ri];
             const isLastRoom = ri === p.rooms.length - 1;
-            const roomBranch = isLastRoom ? "\\--" : "+--";
-            lines.push(`${indent}${roomBranch} ${r.name} (${r.slug})`);
+            const roomBranch = isLastRoom ? "\u2514\u2500\u2500" : "\u251c\u2500\u2500";
+            lines.push(`${indent}${roomBranch} ${r.name} ${dim(`(${r.slug})`)}`);
           }
 
           if (!isLastProvince) {
-            lines.push("|");
+            lines.push(`${amber("\u2502")}`);
           }
         }
 
-        return { success: true, output: lines.join("\n") };
+        return { success: true, output: panel("KINGDOM MAP", lines.join("\n")) };
       } catch (err) {
-        return { success: false, output: `map failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`map failed: ${(err as Error).message}`) };
       }
     },
   };

@@ -7,6 +7,20 @@ import type { BudgetTracker } from "../../agents/budget.js";
 import type { ProcessScanner } from "../../agents/scanner.js";
 import type { AgentRecord } from "../../agents/types.js";
 import type { CommandDef } from "../types.js";
+import {
+  successMsg,
+  errorMsg,
+  dim,
+  amber,
+  cyan,
+  gray,
+  boldAmber,
+  panel,
+  table,
+  kvList,
+  gauge,
+  colorStatus,
+} from "../display.js";
 
 // ---------------------------------------------------------------------------
 // Helper: find agent by name within a kingdom
@@ -22,7 +36,6 @@ async function findAgentByName(
 
 // ---------------------------------------------------------------------------
 // scanCommand
-// Handles: scan
 // ---------------------------------------------------------------------------
 export function scanCommand(scanner: ProcessScanner): CommandDef {
   return {
@@ -32,10 +45,22 @@ export function scanCommand(scanner: ProcessScanner): CommandDef {
     handler: async (_session, _args) => {
       try {
         const results = await scanner.scanProcesses();
-        const output = scanner.formatScanResults(results);
-        return { success: true, output };
+        if (results.length === 0) {
+          return { success: true, output: dim("No known processes found.") };
+        }
+        const cols = [
+          { header: "PID", width: 9 },
+          { header: "CPU%", width: 6 },
+          { header: "MEM%", width: 6 },
+          { header: "COMMAND", width: 40 },
+        ];
+        const rows = results.map((p) => {
+          const cmd = p.command.length > 40 ? p.command.slice(0, 37) + "..." : p.command;
+          return [p.pid, p.cpu, p.mem, cmd];
+        });
+        return { success: true, output: panel("PROCESS SCAN", table(cols, rows)) };
       } catch (err) {
-        return { success: false, output: `scan failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`scan failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -43,7 +68,6 @@ export function scanCommand(scanner: ProcessScanner): CommandDef {
 
 // ---------------------------------------------------------------------------
 // recruitCommand
-// Handles: recruit <name> <role>
 // ---------------------------------------------------------------------------
 export function recruitCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -53,7 +77,7 @@ export function recruitCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [name, role] = args;
       if (!name || !role) {
-        return { success: false, output: "Usage: recruit <name> <role>" };
+        return { success: false, output: errorMsg("Usage: recruit <name> <role>") };
       }
       try {
         const agent = await orchestrator.recruitAgent({
@@ -64,10 +88,11 @@ export function recruitCommand(orchestrator: AgentOrchestrator): CommandDef {
         });
         return {
           success: true,
-          output: `Agent "${agent.name}" recruited (id: ${agent.id}, role: ${agent.role}, status: ${agent.status}).`,
+          output: successMsg(`Agent ${amber(agent.name)} recruited`) +
+            "\n" + dim(`  id: ${agent.id}  role: ${agent.role}  status: ${agent.status}`),
         };
       } catch (err) {
-        return { success: false, output: `recruit failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`recruit failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -75,7 +100,6 @@ export function recruitCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // registerCommand
-// Handles: register <endpoint> [name] [role]
 // ---------------------------------------------------------------------------
 export function registerCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -85,7 +109,7 @@ export function registerCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [endpoint, name, role] = args;
       if (!endpoint) {
-        return { success: false, output: "Usage: register <endpoint> [name] [role]" };
+        return { success: false, output: errorMsg("Usage: register <endpoint> [name] [role]") };
       }
       const agentName = name ?? `ext-${Date.now()}`;
       const agentRole = role ?? "external";
@@ -93,10 +117,11 @@ export function registerCommand(orchestrator: AgentOrchestrator): CommandDef {
         const agent = await orchestrator.registerAgent(agentName, agentRole, endpoint, session.kingdomId);
         return {
           success: true,
-          output: `External agent "${agent.name}" registered (id: ${agent.id}, endpoint: ${endpoint}).`,
+          output: successMsg(`External agent ${amber(agent.name)} registered`) +
+            "\n" + dim(`  id: ${agent.id}  endpoint: ${endpoint}`),
         };
       } catch (err) {
-        return { success: false, output: `register failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`register failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -104,7 +129,6 @@ export function registerCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // dismissCommand
-// Handles: dismiss <agent-name>
 // ---------------------------------------------------------------------------
 export function dismissCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -114,17 +138,17 @@ export function dismissCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [name] = args;
       if (!name) {
-        return { success: false, output: "Usage: dismiss <agent-name>" };
+        return { success: false, output: errorMsg("Usage: dismiss <agent-name>") };
       }
       const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${name}` };
+        return { success: false, output: errorMsg(`Agent not found: ${name}`) };
       }
       try {
         await orchestrator.dismissAgent(agent.id);
-        return { success: true, output: `Agent "${agent.name}" dismissed.` };
+        return { success: true, output: successMsg(`Agent ${amber(agent.name)} dismissed.`) };
       } catch (err) {
-        return { success: false, output: `dismiss failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`dismiss failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -132,7 +156,6 @@ export function dismissCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // assignCommand
-// Handles: assign <agent-name> "task title"
 // ---------------------------------------------------------------------------
 export function assignCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -142,20 +165,21 @@ export function assignCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [name, title] = args;
       if (!name || !title) {
-        return { success: false, output: 'Usage: assign <agent-name> "task title"' };
+        return { success: false, output: errorMsg('Usage: assign <agent-name> "task title"') };
       }
       const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${name}` };
+        return { success: false, output: errorMsg(`Agent not found: ${name}`) };
       }
       try {
         const task = await orchestrator.assignTask(agent.id, title, "", session.kingdomId);
         return {
           success: true,
-          output: `Task "${task.title}" assigned to ${agent.name} (task id: ${task.id}).`,
+          output: successMsg(`Task assigned to ${amber(agent.name)}`) +
+            "\n" + dim(`  "${task.title}"  id: ${task.id}`),
         };
       } catch (err) {
-        return { success: false, output: `assign failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`assign failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -163,7 +187,6 @@ export function assignCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // tasksCommand
-// Handles: tasks <agent-name>
 // ---------------------------------------------------------------------------
 export function tasksCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -173,24 +196,26 @@ export function tasksCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [name] = args;
       if (!name) {
-        return { success: false, output: "Usage: tasks <agent-name>" };
+        return { success: false, output: errorMsg("Usage: tasks <agent-name>") };
       }
       const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${name}` };
+        return { success: false, output: errorMsg(`Agent not found: ${name}`) };
       }
       try {
         const agentTasks = await orchestrator.getAgentTasks(agent.id);
         if (agentTasks.length === 0) {
-          return { success: true, output: `No tasks for ${agent.name}.` };
+          return { success: true, output: dim(`No tasks for ${agent.name}.`) };
         }
-        const lines = [`Tasks for ${agent.name}:`, ""];
-        for (const t of agentTasks) {
-          lines.push(`  [${t.status.toUpperCase()}] ${t.title} (id: ${t.id})`);
-        }
-        return { success: true, output: lines.join("\n") };
+        const lines = agentTasks.map(
+          (t) => `  ${colorStatus(t.status.toUpperCase().padEnd(12))} ${t.title} ${dim(`(${t.id})`)}`
+        );
+        return {
+          success: true,
+          output: panel(`TASKS: ${agent.name}`, lines.join("\n")),
+        };
       } catch (err) {
-        return { success: false, output: `tasks failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`tasks failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -198,7 +223,6 @@ export function tasksCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // reassignCommand
-// Handles: reassign <task-id> <agent-name>
 // ---------------------------------------------------------------------------
 export function reassignCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -208,32 +232,27 @@ export function reassignCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [taskId, agentName] = args;
       if (!taskId || !agentName) {
-        return { success: false, output: "Usage: reassign <task-id> <agent-name>" };
+        return { success: false, output: errorMsg("Usage: reassign <task-id> <agent-name>") };
       }
       const agent = await findAgentByName(orchestrator, agentName, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${agentName}` };
+        return { success: false, output: errorMsg(`Agent not found: ${agentName}`) };
       }
       try {
-        // Get the original task to preserve title/description
-        const task = await orchestrator.getAgent(agent.id); // just a null check first
+        const task = await orchestrator.getAgent(agent.id);
         if (!task) {
-          return { success: false, output: `Agent not found: ${agentName}` };
+          return { success: false, output: errorMsg(`Agent not found: ${agentName}`) };
         }
-        // Complete the old task and create a new one under new agent
-        // V1: update the task status to cancelled, assign new task with same title
-        await orchestrator["db" as never]; // avoid direct db access — use public api
-        // Simplified V1: cancel old task and create new one
+        await orchestrator["db" as never];
         await orchestrator.completeTask(taskId);
 
-        // Fetch the completed task's data via getAgentTasks on all agents to find the title
-        // Since we already completed it, get a fresh new one
         return {
           success: true,
-          output: `Task ${taskId} marked complete and removed from queue. Assign a new task to ${agent.name} with: assign ${agent.name} "task title"`,
+          output: successMsg(`Task ${dim(taskId)} marked complete and removed from queue.`) +
+            `\n  Assign a new task to ${amber(agent.name)} with: ${dim(`assign ${agent.name} "task title"`)}`,
         };
       } catch (err) {
-        return { success: false, output: `reassign failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`reassign failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -241,7 +260,6 @@ export function reassignCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // pauseCommand
-// Handles: pause <agent-name>
 // ---------------------------------------------------------------------------
 export function pauseCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -251,31 +269,20 @@ export function pauseCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [name] = args;
       if (!name) {
-        return { success: false, output: "Usage: pause <agent-name>" };
+        return { success: false, output: errorMsg("Usage: pause <agent-name>") };
       }
       const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${name}` };
+        return { success: false, output: errorMsg(`Agent not found: ${name}`) };
       }
       try {
-        await orchestrator["db" as never]; // type-safe access via internal — use a workaround
-        // We need to update agent status. AgentOrchestrator doesn't expose updateStatus directly.
-        // Use dismissAgent pattern but with "paused" — however dismissAgent hardcodes "dismissed".
-        // Call the orchestrator db directly via the internal method updateAgentStatus.
-        // Since orchestrator has no public pauseAgent, we'll leverage dismissAgent's db method.
-        // For V1, we call recruitAgent pattern — but actually we need a different approach.
-        // We'll extend the orchestrator temporarily or call db method through a cast.
-        // Best approach: the orchestrator db is private. We'll add the behavior inline via a trick:
-        // stationAgent updates room, not status. dismissAgent sets "dismissed".
-        // For pause/resume we'll need to cast and access the private db.
-        // Acceptable in V1 — cast to any.
         const orch = orchestrator as unknown as {
           db: { updateAgentStatus(id: string, status: string): Promise<void> };
         };
         await orch.db.updateAgentStatus(agent.id, "paused");
-        return { success: true, output: `Agent "${agent.name}" paused.` };
+        return { success: true, output: successMsg(`Agent ${amber(agent.name)} paused.`) };
       } catch (err) {
-        return { success: false, output: `pause failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`pause failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -283,7 +290,6 @@ export function pauseCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // resumeCommand
-// Handles: resume <agent-name>
 // ---------------------------------------------------------------------------
 export function resumeCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -293,20 +299,24 @@ export function resumeCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [name] = args;
       if (!name) {
-        return { success: false, output: "Usage: resume <agent-name>" };
+        return { success: false, output: errorMsg("Usage: resume <agent-name>") };
       }
       const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${name}` };
+        return { success: false, output: errorMsg(`Agent not found: ${name}`) };
       }
       try {
         const orch = orchestrator as unknown as {
           db: { updateAgentStatus(id: string, status: string): Promise<void> };
         };
         await orch.db.updateAgentStatus(agent.id, "idle");
-        return { success: true, output: `Agent "${agent.name}" resumed (status: idle).` };
+        return {
+          success: true,
+          output: successMsg(`Agent ${amber(agent.name)} resumed.`) +
+            "\n" + dim(`  status: idle`),
+        };
       } catch (err) {
-        return { success: false, output: `resume failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`resume failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -314,7 +324,6 @@ export function resumeCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // inspectCommand
-// Handles: inspect <agent-name>
 // ---------------------------------------------------------------------------
 export function inspectCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -324,36 +333,39 @@ export function inspectCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [name] = args;
       if (!name) {
-        return { success: false, output: "Usage: inspect <agent-name>" };
+        return { success: false, output: errorMsg("Usage: inspect <agent-name>") };
       }
       const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${name}` };
+        return { success: false, output: errorMsg(`Agent not found: ${name}`) };
       }
-      const lines = [
-        `AGENT: ${agent.name}`,
-        `  id:           ${agent.id}`,
-        `  role:         ${agent.role}`,
-        `  type:         ${agent.type}`,
-        `  provider:     ${agent.provider ?? "(none)"}`,
-        `  status:       ${agent.status}`,
-        `  kingdom:      ${agent.kingdomId}`,
-        `  room:         ${agent.roomId ?? "(unstationed)"}`,
-        `  endpoint:     ${agent.endpoint ?? "(none)"}`,
-        `  heartbeat:    ${agent.heartbeatCron ?? "(none)"}`,
-        `  budget/mo:    $${agent.budgetMonthly ?? "0"}`,
-        `  budget spent: $${agent.budgetSpent ?? "0"}`,
-        `  description:  ${agent.description ?? "(none)"}`,
-        `  created:      ${agent.createdAt.toISOString()}`,
+
+      const monthly = parseFloat(agent.budgetMonthly ?? "0");
+      const spent = parseFloat(agent.budgetSpent ?? "0");
+
+      const entries: [string, string][] = [
+        ["id:", agent.id],
+        ["role:", agent.role],
+        ["type:", agent.type],
+        ["provider:", agent.provider ?? dim("(none)")],
+        ["status:", colorStatus(agent.status)],
+        ["kingdom:", agent.kingdomId],
+        ["room:", agent.roomId ?? dim("(unstationed)")],
+        ["endpoint:", agent.endpoint ?? dim("(none)")],
+        ["heartbeat:", agent.heartbeatCron ?? dim("(none)")],
+        ["budget/mo:", `$${monthly.toFixed(2)}`],
+        ["spent:", `$${spent.toFixed(2)}  ${gauge(spent, monthly)}`],
+        ["description:", agent.description ?? dim("(none)")],
+        ["created:", agent.createdAt.toISOString()],
       ];
-      return { success: true, output: lines.join("\n") };
+
+      return { success: true, output: panel(`AGENT: ${agent.name}`, kvList(entries)) };
     },
   };
 }
 
 // ---------------------------------------------------------------------------
 // agentsCommand
-// Handles: agents
 // ---------------------------------------------------------------------------
 export function agentsCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -364,20 +376,23 @@ export function agentsCommand(orchestrator: AgentOrchestrator): CommandDef {
       try {
         const all = await orchestrator.listAgents(session.kingdomId);
         if (all.length === 0) {
-          return { success: true, output: "No agents in this kingdom." };
+          return { success: true, output: dim("No agents in this kingdom.") };
         }
-        const header = "NAME                 ROLE             STATUS     ROOM";
-        const separator = "-".repeat(65);
-        const rows = all.map((a) => {
-          const name = a.name.padEnd(20);
-          const role = a.role.padEnd(16);
-          const status = a.status.padEnd(10);
-          const room = a.roomId ?? "(none)";
-          return `${name} ${role} ${status} ${room}`;
-        });
-        return { success: true, output: [header, separator, ...rows].join("\n") };
+        const cols = [
+          { header: "NAME", width: 18 },
+          { header: "ROLE", width: 14 },
+          { header: "STATUS", width: 10 },
+          { header: "ROOM" },
+        ];
+        const rows = all.map((a) => [
+          cyan(a.name),
+          a.role,
+          colorStatus(a.status),
+          a.roomId ?? dim("(none)"),
+        ]);
+        return { success: true, output: panel("AGENTS", table(cols, rows)) };
       } catch (err) {
-        return { success: false, output: `agents failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`agents failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -385,7 +400,6 @@ export function agentsCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // costsCommand
-// Handles: costs
 // ---------------------------------------------------------------------------
 export function costsCommand(orchestrator: AgentOrchestrator, budget: BudgetTracker): CommandDef {
   return {
@@ -396,33 +410,38 @@ export function costsCommand(orchestrator: AgentOrchestrator, budget: BudgetTrac
       try {
         const all = await orchestrator.listAgents(session.kingdomId);
         if (all.length === 0) {
-          return { success: true, output: "No agents to report costs for." };
+          return { success: true, output: dim("No agents to report costs for.") };
         }
-        const header = "AGENT                MONTHLY    SPENT      REMAINING";
-        const separator = "-".repeat(58);
+        const cols = [
+          { header: "AGENT", width: 18 },
+          { header: "MONTHLY", width: 10, align: "right" as const },
+          { header: "SPENT", width: 10, align: "right" as const },
+          { header: "REMAINING", width: 10, align: "right" as const },
+          { header: "USAGE" },
+        ];
         const rows = all.map((a) => {
           const monthly = parseFloat(a.budgetMonthly ?? "0");
           const spent = parseFloat(a.budgetSpent ?? "0");
           const remaining = Math.max(0, monthly - spent);
-          const name = a.name.padEnd(20);
-          const mo = `$${monthly.toFixed(2)}`.padEnd(10);
-          const sp = `$${spent.toFixed(2)}`.padEnd(10);
-          const rem = `$${remaining.toFixed(2)}`;
-          return `${name} ${mo} ${sp} ${rem}`;
+          return [
+            cyan(a.name),
+            `$${monthly.toFixed(2)}`,
+            `$${spent.toFixed(2)}`,
+            `$${remaining.toFixed(2)}`,
+            gauge(spent, monthly, 12),
+          ];
         });
 
-        // Totals
         const totalMonthly = all.reduce((s, a) => s + parseFloat(a.budgetMonthly ?? "0"), 0);
         const totalSpent = all.reduce((s, a) => s + parseFloat(a.budgetSpent ?? "0"), 0);
         const totalRemaining = Math.max(0, totalMonthly - totalSpent);
-        const totals = `${"TOTAL".padEnd(20)} ${"$" + totalMonthly.toFixed(2).padEnd(9)} ${"$" + totalSpent.toFixed(2).padEnd(9)} $${totalRemaining.toFixed(2)}`;
+        const totalsLine = `\n  ${boldAmber("TOTAL")}${" ".repeat(13)}${`$${totalMonthly.toFixed(2)}`.padStart(10)}  ${`$${totalSpent.toFixed(2)}`.padStart(10)}  ${`$${totalRemaining.toFixed(2)}`.padStart(10)}`;
 
-        // Suppress unused variable warning for budget param — it will be used in future for province-level
         void budget;
 
-        return { success: true, output: [header, separator, ...rows, separator, totals].join("\n") };
+        return { success: true, output: panel("BUDGET", table(cols, rows) + totalsLine) };
       } catch (err) {
-        return { success: false, output: `costs failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`costs failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -430,7 +449,6 @@ export function costsCommand(orchestrator: AgentOrchestrator, budget: BudgetTrac
 
 // ---------------------------------------------------------------------------
 // logsCommand
-// Handles: logs <agent-name>
 // ---------------------------------------------------------------------------
 export function logsCommand(db: Database): CommandDef {
   return {
@@ -440,7 +458,7 @@ export function logsCommand(db: Database): CommandDef {
     handler: async (_session, args) => {
       const [agentId] = args;
       if (!agentId) {
-        return { success: false, output: "Usage: logs <agent-id-or-name>" };
+        return { success: false, output: errorMsg("Usage: logs <agent-id-or-name>") };
       }
       try {
         const rows = await db
@@ -451,18 +469,19 @@ export function logsCommand(db: Database): CommandDef {
           .limit(20);
 
         if (rows.length === 0) {
-          return { success: true, output: `No events found for agent: ${agentId}` };
+          return { success: true, output: dim(`No events found for agent: ${agentId}`) };
         }
 
         const lines = rows.map((r) => {
-          const ts = r.timestamp.toISOString();
-          const data = r.data ? JSON.stringify(r.data) : "";
-          return `[${ts}] ${r.type} ${data}`;
+          const ts = dim(r.timestamp.toISOString());
+          const type = amber(r.type);
+          const data = r.data ? gray(JSON.stringify(r.data)) : "";
+          return `${ts} ${type} ${data}`;
         });
 
-        return { success: true, output: lines.join("\n") };
+        return { success: true, output: panel(`LOGS: ${agentId}`, lines.join("\n")) };
       } catch (err) {
-        return { success: false, output: `logs failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`logs failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -470,7 +489,6 @@ export function logsCommand(db: Database): CommandDef {
 
 // ---------------------------------------------------------------------------
 // stationCommand
-// Handles: station <agent-name> <room-slug>
 // ---------------------------------------------------------------------------
 export function stationCommand(orchestrator: AgentOrchestrator, db: Database): CommandDef {
   return {
@@ -480,23 +498,26 @@ export function stationCommand(orchestrator: AgentOrchestrator, db: Database): C
     handler: async (session, args) => {
       const [name, roomSlug] = args;
       if (!name || !roomSlug) {
-        return { success: false, output: "Usage: station <agent-name> <room-slug>" };
+        return { success: false, output: errorMsg("Usage: station <agent-name> <room-slug>") };
       }
       const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${name}` };
+        return { success: false, output: errorMsg(`Agent not found: ${name}`) };
       }
-      // Look up room by slug
       const roomRows = await db.select().from(rooms).where(eq(rooms.slug, roomSlug));
       const room = roomRows[0];
       if (!room) {
-        return { success: false, output: `Room not found: ${roomSlug}` };
+        return { success: false, output: errorMsg(`Room not found: ${roomSlug}`) };
       }
       try {
         await orchestrator.stationAgent(agent.id, room.id);
-        return { success: true, output: `Agent "${agent.name}" stationed in room "${room.name}" (${roomSlug}).` };
+        return {
+          success: true,
+          output: successMsg(`Agent ${amber(agent.name)} stationed in ${amber(room.name)}`) +
+            "\n" + dim(`  room: ${roomSlug}`),
+        };
       } catch (err) {
-        return { success: false, output: `station failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`station failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -504,8 +525,6 @@ export function stationCommand(orchestrator: AgentOrchestrator, db: Database): C
 
 // ---------------------------------------------------------------------------
 // summonCommand
-// Handles: summon <agent-name>
-// Stations agent to the current room (session.currentRoomId)
 // ---------------------------------------------------------------------------
 export function summonCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -515,17 +534,17 @@ export function summonCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [name] = args;
       if (!name) {
-        return { success: false, output: "Usage: summon <agent-name>" };
+        return { success: false, output: errorMsg("Usage: summon <agent-name>") };
       }
       const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${name}` };
+        return { success: false, output: errorMsg(`Agent not found: ${name}`) };
       }
       try {
         await orchestrator.stationAgent(agent.id, session.currentRoomId);
-        return { success: true, output: `Agent "${agent.name}" summoned to your current room.` };
+        return { success: true, output: successMsg(`Agent ${amber(agent.name)} summoned to your current room.`) };
       } catch (err) {
-        return { success: false, output: `summon failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`summon failed: ${(err as Error).message}`) };
       }
     },
   };
@@ -533,7 +552,6 @@ export function summonCommand(orchestrator: AgentOrchestrator): CommandDef {
 
 // ---------------------------------------------------------------------------
 // tellCommand
-// Handles: tell <agent-name> "message"
 // ---------------------------------------------------------------------------
 export function tellCommand(bus: Bus): CommandDef {
   return {
@@ -543,21 +561,20 @@ export function tellCommand(bus: Bus): CommandDef {
     handler: async (session, args) => {
       const [target, message] = args;
       if (!target || !message) {
-        return { success: false, output: 'Usage: tell <agent-name> "message"' };
+        return { success: false, output: errorMsg('Usage: tell <agent-name> "message"') };
       }
       bus.emit("chat:message", {
         roomId: session.currentRoomId,
         sender: `${session.username}->${target}`,
         content: message,
       });
-      return { success: true, output: `[tell -> ${target}] ${message}` };
+      return { success: true, output: `${dim("[")}tell -> ${cyan(target)}${dim("]")} ${message}` };
     },
   };
 }
 
 // ---------------------------------------------------------------------------
 // broadcastCommand
-// Handles: broadcast "message"
 // ---------------------------------------------------------------------------
 export function broadcastCommand(bus: Bus): CommandDef {
   return {
@@ -567,21 +584,20 @@ export function broadcastCommand(bus: Bus): CommandDef {
     handler: async (session, args) => {
       const [message] = args;
       if (!message) {
-        return { success: false, output: 'Usage: broadcast "message"' };
+        return { success: false, output: errorMsg('Usage: broadcast "message"') };
       }
       bus.emit("chat:message", {
         roomId: session.currentRoomId,
         sender: session.username,
         content: message,
       });
-      return { success: true, output: `[broadcast] ${message}` };
+      return { success: true, output: `${dim("[")}${amber("broadcast")}${dim("]")} ${message}` };
     },
   };
 }
 
 // ---------------------------------------------------------------------------
 // reportCommand
-// Handles: report <agent-name>
 // ---------------------------------------------------------------------------
 export function reportCommand(orchestrator: AgentOrchestrator): CommandDef {
   return {
@@ -591,11 +607,11 @@ export function reportCommand(orchestrator: AgentOrchestrator): CommandDef {
     handler: async (session, args) => {
       const [name] = args;
       if (!name) {
-        return { success: false, output: "Usage: report <agent-name>" };
+        return { success: false, output: errorMsg("Usage: report <agent-name>") };
       }
       const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
-        return { success: false, output: `Agent not found: ${name}` };
+        return { success: false, output: errorMsg(`Agent not found: ${name}`) };
       }
       try {
         const agentTasks = await orchestrator.getAgentTasks(agent.id);
@@ -603,29 +619,30 @@ export function reportCommand(orchestrator: AgentOrchestrator): CommandDef {
         const active = agentTasks.filter((t) => t.status === "in_progress").length;
         const completed = agentTasks.filter((t) => t.status === "completed").length;
 
-        const lines = [
-          `REPORT: ${agent.name}`,
-          `  type:      ${agent.type}`,
-          `  status:    ${agent.status}`,
+        const entries: [string, string][] = [
+          ["type:", agent.type],
+          ["status:", colorStatus(agent.status)],
         ];
 
         if (agent.type === "external" && agent.endpoint) {
-          lines.push(`  endpoint:  ${agent.endpoint}`);
+          entries.push(["endpoint:", agent.endpoint]);
         }
 
-        lines.push(`  tasks:     ${pending} pending, ${active} active, ${completed} completed`);
+        entries.push(["tasks:", `${amber(String(pending))} pending, ${cyan(String(active))} active, ${dim(String(completed))} completed`]);
+
+        let content = kvList(entries);
 
         if (agentTasks.length > 0) {
           const recent = agentTasks.slice(-3);
-          lines.push("  recent tasks:");
+          content += "\n\n  " + dim("Recent tasks:");
           for (const t of recent) {
-            lines.push(`    [${t.status}] ${t.title}`);
+            content += `\n    ${colorStatus(t.status.padEnd(12))} ${t.title}`;
           }
         }
 
-        return { success: true, output: lines.join("\n") };
+        return { success: true, output: panel(`REPORT: ${agent.name}`, content) };
       } catch (err) {
-        return { success: false, output: `report failed: ${(err as Error).message}` };
+        return { success: false, output: errorMsg(`report failed: ${(err as Error).message}`) };
       }
     },
   };

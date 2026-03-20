@@ -6,6 +6,7 @@ import type { AgentOrchestrator } from "../agents/orchestrator.js";
 import type { BudgetTracker } from "../agents/budget.js";
 import type { ProcessScanner } from "../agents/scanner.js";
 import { lookCommand, goCommand, mapCommand } from "./commands/navigation.js";
+import { panel, amber, dim, boldAmber } from "./display.js";
 import {
   createCommand,
   addWidgetCommand,
@@ -186,7 +187,7 @@ export class CommandRegistry {
       this.register(scanCommand(scanner));
     }
 
-    // Help command — lists all registered commands
+    // Help command — grouped by category in a panel
     const registry = this;
     this.register({
       name: "help",
@@ -199,15 +200,45 @@ export class CommandRegistry {
           if (!target) {
             return { success: false, output: `Unknown command: "${args[0]}"` };
           }
-          return { success: true, output: `${target.name} - ${target.description}\nUsage: ${target.usage}` };
+          return {
+            success: true,
+            output: `${amber(target.name)} ${dim("-")} ${target.description}\n${dim("Usage:")} ${target.usage}`,
+          };
         }
-        const lines = allCmds
-          .sort((a, b) => a.name.localeCompare(b.name))
-          .map((c) => `  ${c.name.padEnd(14)} ${c.description}`);
-        return {
-          success: true,
-          output: `Available commands:\n${lines.join("\n")}\n\nDirections (n/s/e/w) work as shortcuts for "go <direction>".`,
-        };
+
+        const navigation = ["look", "go", "map"];
+        const kingdom = ["create", "add-widget", "budget", "connect", "permissions"];
+        const agentCmds = [
+          "agents", "recruit", "register", "dismiss", "inspect", "report",
+          "assign", "tasks", "reassign", "pause", "resume",
+          "station", "summon", "scan", "costs", "logs",
+          "tell", "broadcast",
+        ];
+        const utility = ["help"];
+
+        const cmdMap = new Map(allCmds.map((c) => [c.name, c]));
+
+        function formatGroup(title: string, names: string[]): string {
+          const lines: string[] = [boldAmber(title)];
+          for (const name of names) {
+            const cmd = cmdMap.get(name);
+            if (cmd) {
+              lines.push(`  ${amber(cmd.name.padEnd(14))} ${cmd.description}`);
+            }
+          }
+          return lines.join("\n");
+        }
+
+        const groups = [
+          formatGroup("Navigation", navigation),
+          formatGroup("Kingdom", kingdom),
+          formatGroup("Agents", agentCmds),
+          formatGroup("Utility", utility),
+        ];
+
+        const content = groups.join("\n\n") + "\n\n" + dim('Directions (n/s/e/w/u/d) work as shortcuts for "go <direction>".');
+
+        return { success: true, output: panel("COMMANDS", content) };
       },
     });
   }

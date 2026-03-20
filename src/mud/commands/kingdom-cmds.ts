@@ -4,11 +4,10 @@ import type { Database } from "../../db/index.js";
 import type { Bus } from "../../event-bus.js";
 import type { CommandDef } from "../types.js";
 import type { WidgetConfig } from "../../shared/types.js";
+import { successMsg, errorMsg, amber, dim } from "../display.js";
 
 // ---------------------------------------------------------------------------
 // createCommand
-// Handles: create province <name>
-//          create room <name> --province <slug-or-id>
 // ---------------------------------------------------------------------------
 export function createCommand(db: Database, bus: Bus): CommandDef {
   return {
@@ -21,20 +20,18 @@ export function createCommand(db: Database, bus: Bus): CommandDef {
       if (subcommand === "province") {
         const name = args.slice(1).join(" ").trim();
         if (!name) {
-          return { success: false, output: "Usage: create province <name>" };
+          return { success: false, output: errorMsg("Usage: create province <name>") };
         }
 
-        // Derive kingdomId from session — will be properly wired once session carries it.
-        // For now we require a --kingdom flag or reject.
         const kingdomFlagIdx = args.indexOf("--kingdom");
         const kingdomId = kingdomFlagIdx !== -1 ? args[kingdomFlagIdx + 1] : undefined;
         if (!kingdomId) {
-          return { success: false, output: "Usage: create province <name> --kingdom <kingdomId>" };
+          return { success: false, output: errorMsg("Usage: create province <name> --kingdom <kingdomId>") };
         }
 
         const cleanName = args.slice(1, kingdomFlagIdx).join(" ").trim();
         if (!cleanName) {
-          return { success: false, output: "Province name cannot be empty." };
+          return { success: false, output: errorMsg("Province name cannot be empty.") };
         }
 
         const [row] = await db
@@ -46,20 +43,21 @@ export function createCommand(db: Database, bus: Bus): CommandDef {
 
         return {
           success: true,
-          output: `Province "${cleanName}" created (id: ${row.id}).`,
+          output: successMsg(`Province ${amber(cleanName)} created`) +
+            "\n" + dim(`  id: ${row.id}`),
         };
       }
 
       if (subcommand === "room") {
         const provinceFlag = args.indexOf("--province");
         if (provinceFlag === -1 || !args[provinceFlag + 1]) {
-          return { success: false, output: "Usage: create room <name> --province <provinceId>" };
+          return { success: false, output: errorMsg("Usage: create room <name> --province <provinceId>") };
         }
 
         const provinceId = args[provinceFlag + 1];
         const name = args.slice(1, provinceFlag).join(" ").trim();
         if (!name) {
-          return { success: false, output: "Room name cannot be empty." };
+          return { success: false, output: errorMsg("Room name cannot be empty.") };
         }
 
         const slug = name.toLowerCase().replace(/\s+/g, "-");
@@ -73,13 +71,14 @@ export function createCommand(db: Database, bus: Bus): CommandDef {
 
         return {
           success: true,
-          output: `Room "${name}" created (id: ${row.id}, slug: ${slug}).`,
+          output: successMsg(`Room ${amber(name)} created`) +
+            "\n" + dim(`  id: ${row.id}  slug: ${slug}`),
         };
       }
 
       return {
         success: false,
-        output: `Unknown subcommand "${subcommand}". Try: create province | create room`,
+        output: errorMsg(`Unknown subcommand "${subcommand}". Try: create province | create room`),
       };
     },
   };
@@ -87,7 +86,6 @@ export function createCommand(db: Database, bus: Bus): CommandDef {
 
 // ---------------------------------------------------------------------------
 // addWidgetCommand
-// Handles: add-widget <room-slug> <type> [opts as key=value ...]
 // ---------------------------------------------------------------------------
 export function addWidgetCommand(db: Database): CommandDef {
   return {
@@ -97,16 +95,15 @@ export function addWidgetCommand(db: Database): CommandDef {
     handler: async (_session, args) => {
       const [roomSlug, widgetType, ...opts] = args;
       if (!roomSlug || !widgetType) {
-        return { success: false, output: "Usage: add-widget <room-slug> <type> [key=value ...]" };
+        return { success: false, output: errorMsg("Usage: add-widget <room-slug> <type> [key=value ...]") };
       }
 
       const result = await db.select().from(rooms).where(eq(rooms.slug, roomSlug));
       const room = result[0];
       if (!room) {
-        return { success: false, output: `Room not found: ${roomSlug}` };
+        return { success: false, output: errorMsg(`Room not found: ${roomSlug}`) };
       }
 
-      // Parse optional key=value pairs into a config object
       const config: Record<string, string> = {};
       for (const opt of opts) {
         const sep = opt.indexOf("=");
@@ -133,7 +130,8 @@ export function addWidgetCommand(db: Database): CommandDef {
 
       return {
         success: true,
-        output: `Widget "${widgetName}" (${widgetType}) added to room "${roomSlug}".`,
+        output: successMsg(`Widget ${amber(widgetName)} added to room ${amber(roomSlug)}`) +
+          "\n" + dim(`  type: ${widgetType}`),
       };
     },
   };
@@ -141,7 +139,6 @@ export function addWidgetCommand(db: Database): CommandDef {
 
 // ---------------------------------------------------------------------------
 // budgetCommand
-// Handles: budget <province-or-agent-name> <amount>
 // ---------------------------------------------------------------------------
 export function budgetCommand(db: Database): CommandDef {
   return {
@@ -151,15 +148,14 @@ export function budgetCommand(db: Database): CommandDef {
     handler: async (_session, args) => {
       const [target, amountStr] = args;
       if (!target || !amountStr) {
-        return { success: false, output: "Usage: budget <province-or-agent-name> <amount>" };
+        return { success: false, output: errorMsg("Usage: budget <province-or-agent-name> <amount>") };
       }
 
       const amount = parseFloat(amountStr);
       if (isNaN(amount) || amount < 0) {
-        return { success: false, output: `Invalid amount: "${amountStr}". Must be a non-negative number.` };
+        return { success: false, output: errorMsg(`Invalid amount: "${amountStr}". Must be a non-negative number.`) };
       }
 
-      // Try province by name first
       const provinceResult = await db
         .select()
         .from(provinces)
@@ -172,11 +168,10 @@ export function budgetCommand(db: Database): CommandDef {
           .where(eq(provinces.id, provinceResult[0].id));
         return {
           success: true,
-          output: `Budget for province "${target}" set to $${amount.toFixed(2)}/mo.`,
+          output: successMsg(`Budget for province ${amber(target)} set to $${amount.toFixed(2)}/mo`),
         };
       }
 
-      // Try agent by name
       const agentResult = await db
         .select()
         .from(agents)
@@ -189,13 +184,13 @@ export function budgetCommand(db: Database): CommandDef {
           .where(eq(agents.id, agentResult[0].id));
         return {
           success: true,
-          output: `Budget for agent "${target}" set to $${amount.toFixed(2)}/mo.`,
+          output: successMsg(`Budget for agent ${amber(target)} set to $${amount.toFixed(2)}/mo`),
         };
       }
 
       return {
         success: false,
-        output: `No province or agent found with name "${target}".`,
+        output: errorMsg(`No province or agent found with name "${target}".`),
       };
     },
   };
@@ -203,28 +198,26 @@ export function budgetCommand(db: Database): CommandDef {
 
 // ---------------------------------------------------------------------------
 // connectCommand
-// Handles: connect <type> <source> --room <roomSlug> --as <name>
-// Stub — full connector manager wired in Task 9.
 // ---------------------------------------------------------------------------
 export function connectCommand(db: Database): CommandDef {
   return {
     name: "connect",
-    description: "Attach a data connector to a room (stub — manager wired in Task 9).",
+    description: "Attach a data connector to a room (stub -- manager wired in Task 9).",
     usage: "connect <type> <source> --room <room-slug> --as <name>",
     handler: async (_session, args) => {
       const [connectorType, source] = args;
       if (!connectorType || !source) {
-        return { success: false, output: "Usage: connect <type> <source> --room <room-slug> --as <name>" };
+        return { success: false, output: errorMsg("Usage: connect <type> <source> --room <room-slug> --as <name>") };
       }
 
       const roomFlagIdx = args.indexOf("--room");
       const asFlagIdx = args.indexOf("--as");
 
       if (roomFlagIdx === -1 || !args[roomFlagIdx + 1]) {
-        return { success: false, output: "Missing --room <room-slug>" };
+        return { success: false, output: errorMsg("Missing --room <room-slug>") };
       }
       if (asFlagIdx === -1 || !args[asFlagIdx + 1]) {
-        return { success: false, output: "Missing --as <name>" };
+        return { success: false, output: errorMsg("Missing --as <name>") };
       }
 
       const roomSlug = args[roomFlagIdx + 1];
@@ -233,7 +226,7 @@ export function connectCommand(db: Database): CommandDef {
       const roomResult = await db.select().from(rooms).where(eq(rooms.slug, roomSlug));
       const room = roomResult[0];
       if (!room) {
-        return { success: false, output: `Room not found: ${roomSlug}` };
+        return { success: false, output: errorMsg(`Room not found: ${roomSlug}`) };
       }
 
       const [row] = await db
@@ -249,7 +242,9 @@ export function connectCommand(db: Database): CommandDef {
 
       return {
         success: true,
-        output: `Connector "${connectorName}" (${connectorType} -> ${source}) stored for room "${roomSlug}" (id: ${row.id}). Full activation in Task 9.`,
+        output: successMsg(`Connector ${amber(connectorName)} stored for room ${amber(roomSlug)}`) +
+          "\n" + dim(`  type: ${connectorType}  source: ${source}  id: ${row.id}`) +
+          "\n" + dim(`  Full activation in Task 9.`),
       };
     },
   };
@@ -257,7 +252,6 @@ export function connectCommand(db: Database): CommandDef {
 
 // ---------------------------------------------------------------------------
 // permissionsCommand
-// Handles: permissions <room-slug> <rules-as-json>
 // ---------------------------------------------------------------------------
 export function permissionsCommand(db: Database): CommandDef {
   return {
@@ -267,7 +261,7 @@ export function permissionsCommand(db: Database): CommandDef {
     handler: async (_session, args) => {
       const [roomSlug, ...rest] = args;
       if (!roomSlug || rest.length === 0) {
-        return { success: false, output: "Usage: permissions <room-slug> <json-rules>" };
+        return { success: false, output: errorMsg("Usage: permissions <room-slug> <json-rules>") };
       }
 
       const rawJson = rest.join(" ");
@@ -275,13 +269,13 @@ export function permissionsCommand(db: Database): CommandDef {
       try {
         parsed = JSON.parse(rawJson);
       } catch {
-        return { success: false, output: `Invalid JSON: ${rawJson}` };
+        return { success: false, output: errorMsg(`Invalid JSON: ${rawJson}`) };
       }
 
       const roomResult = await db.select().from(rooms).where(eq(rooms.slug, roomSlug));
       const room = roomResult[0];
       if (!room) {
-        return { success: false, output: `Room not found: ${roomSlug}` };
+        return { success: false, output: errorMsg(`Room not found: ${roomSlug}`) };
       }
 
       await db
@@ -291,7 +285,7 @@ export function permissionsCommand(db: Database): CommandDef {
 
       return {
         success: true,
-        output: `Permissions updated for room "${roomSlug}".`,
+        output: successMsg(`Permissions updated for room ${amber(roomSlug)}.`),
       };
     },
   };

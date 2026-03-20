@@ -11,34 +11,7 @@ import type { Bus } from "../event-bus.js";
 import type { WidgetData } from "../widgets/types.js";
 import type { Session } from "../mud/types.js";
 import { parse } from "../mud/commands.js";
-
-// ANSI color helpers (amber/orange palette)
-const RESET = "\x1b[0m";
-const BOLD = "\x1b[1m";
-const YELLOW = "\x1b[33m";
-const CYAN = "\x1b[36m";
-const DIM = "\x1b[2m";
-const RED = "\x1b[31m";
-
-function amber(s: string): string {
-  return `${YELLOW}${s}${RESET}`;
-}
-
-function bold(s: string): string {
-  return `${BOLD}${s}${RESET}`;
-}
-
-function dim(s: string): string {
-  return `${DIM}${s}${RESET}`;
-}
-
-function cyan(s: string): string {
-  return `${CYAN}${s}${RESET}`;
-}
-
-function red(s: string): string {
-  return `${RED}${s}${RESET}`;
-}
+import { amber, bold, dim, red, renderRoom } from "../mud/display.js";
 
 export interface SshServerConfig {
   port: number;
@@ -96,19 +69,10 @@ function handleSession(
   engine
     .getRoomView(mudSession.currentRoomId)
     .then((view) => {
-      writeln(bold(cyan(view.name.toUpperCase())));
-      writeln(view.description);
-
-      if (view.agents.length > 0) {
-        const agentStr = view.agents.map((a) => `${amber(a.name)} ${dim(`(${a.status})`)}`).join(", ");
-        writeln(`Agents here: ${agentStr}`);
+      const roomOutput = renderRoom(view);
+      for (const line of roomOutput.split("\n")) {
+        writeln(line);
       }
-
-      if (view.exits.length > 0) {
-        const exitStr = view.exits.map((e) => `${dim(`[${e.direction}]`)} ${e.label}`).join(", ");
-        writeln(`Exits: ${exitStr}`);
-      }
-
       writeln("");
       write(renderPrompt());
     })

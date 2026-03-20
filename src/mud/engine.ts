@@ -4,6 +4,7 @@ import type { Database } from "../db/index.js";
 import type { Bus } from "../event-bus.js";
 import type { Exit, WidgetConfig } from "../shared/types.js";
 import type { Session, RoomView, CommandResult } from "./types.js";
+import { renderRoom } from "./display.js";
 
 // Minimal row shapes returned from DB queries
 export type RoomRow = {
@@ -154,7 +155,7 @@ export class MudEngine {
     this.bus.emit("room:entered", { userId: session.userId, roomId: targetRoom.id });
 
     const view = await this.getRoomView(targetRoom.id);
-    return { success: true, output: renderRoomView(view) };
+    return { success: true, output: renderRoom(view) };
   }
 
   async getKingdomMap(kingdomId: string): Promise<ProvinceMapEntry[]> {
@@ -180,16 +181,3 @@ export class MudEngine {
   }
 }
 
-function renderRoomView(view: RoomView): string {
-  const lines: string[] = [`=== ${view.name} ===`, view.description];
-
-  if (view.exits.length > 0) {
-    lines.push(`Exits: ${view.exits.map((e) => `${e.direction} -> ${e.label}`).join(", ")}`);
-  }
-
-  if (view.agents.length > 0) {
-    lines.push(`Agents: ${view.agents.map((a) => `${a.name} [${a.status}]`).join(", ")}`);
-  }
-
-  return lines.join("\n");
-}
