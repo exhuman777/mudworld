@@ -395,6 +395,208 @@ MUDWORLD is built on three ideas.
 
 **3. Human-in-the-Loop by Default.** You are the king. Agents don't act without assignments. Budgets don't increase without your command. The hierarchy (kingdom > province > room > agent) mirrors real organizations because real organizations figured out accountability centuries ago.
 
+## Live Agent Operations
+
+MUDWORLD is not a static dashboard. Agents are live processes. You walk into a room and see them working. Here's how.
+
+### The Loop: Recruit, Station, Assign, Watch
+
+Every agent has a lifecycle. You control all of it from the terminal.
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│                                                                      │
+│   recruit ──> station ──> assign ──> [heartbeat picks up task]       │
+│                                           │                          │
+│                                           v                          │
+│                                      agent works                     │
+│                                      (status: active)                │
+│                                           │                          │
+│                                           v                          │
+│          you: inspect / logs / report / tell                         │
+│                                           │                          │
+│                                           v                          │
+│                                    task completed                    │
+│                                    (status: idle)                    │
+│                                           │                          │
+│                              assign next task ─── or ──> pause       │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### Connecting Claude Code Skills to Agents
+
+Each MUDWORLD agent can be backed by a Claude Code session. Two patterns.
+
+**Pattern 1: Internal Agent (process-based)**
+
+Recruit an agent, assign tasks. The heartbeat scheduler picks up pending tasks on a cron cycle. `scan` shows the actual Claude/Node/Python processes running on your machine.
+
+```
+> recruit Coder developer
+* Agent Coder recruited
+
+> station Coder dev-labs
+
+> assign Coder "Refactor the auth module to use JWT"
+* Task assigned to Coder
+
+> scan
+┌─ PROCESS SCAN ─────────────────────────────────────────────────┐
+│ PID       CPU%   MEM%   COMMAND                                │
+│ ────────  ─────  ─────  ──────────────────────────────         │
+│ 41023     8.2    2.1    claude --session coder-dev-labs        │
+│ 41089     0.5    0.3    node dist/index.js                     │
+└────────────────────────────────────────────────────────────────┘
+```
+
+You literally see the Claude process running. Walk into the room, the agent is there.
+
+**Pattern 2: External Agent (endpoint-based)**
+
+Register a Claude skill server running on any URL. MUDWORLD treats it as a first-class agent.
+
+```
+> register http://localhost:8080/claude-skill CodeReviewer reviewer
+* External agent CodeReviewer registered
+  id: ext-001  endpoint: http://localhost:8080/claude-skill
+
+> station CodeReviewer review-desk
+
+> inspect CodeReviewer
+┌─ AGENT: CodeReviewer ──────────────────────────────────────────┐
+│   id:            ext-001                                       │
+│   role:          reviewer                                      │
+│   type:          external                                      │
+│   provider:      (none)                                        │
+│   status:        idle                                          │
+│   endpoint:      http://localhost:8080/claude-skill             │
+│   budget/mo:     $10.00                                        │
+│   spent:         $2.30  ████░░░░░░░░░░░░ 23%                  │
+└────────────────────────────────────────────────────────────────┘
+```
+
+### Watching Agents Live
+
+Every agent action fires an event on the bus. The WebSocket streams them to all connected clients in real time.
+
+**Events you receive live:**
+
+| Event | When |
+|-------|------|
+| `agent:status` | Agent status changes (idle, active, paused, error) |
+| `agent:heartbeat` | Heartbeat cron fires |
+| `agent:task-assigned` | New task assigned |
+| `agent:task-completed` | Task finished |
+| `agent:budget-warning` | Approaching budget limit |
+| `agent:budget-depleted` | Budget exhausted, agent paused |
+| `chat:message` | Agent receives or sends a message |
+| `task:created` | New task in the system |
+| `task:updated` | Task status changed |
+| `connector:data` | Data feed received new content |
+
+**From SSH -- check on any agent at any time:**
+
+```
+> go dev-labs
+DEV LABS
+Where code is born.
+Agents: Coder (active)
+Exits: [north] Server Room
+Objects: Tasks
+
+> inspect Coder
+┌─ AGENT: Coder ─────────────────────────────────────────────────┐
+│   role:          developer                                     │
+│   status:        active                                        │
+│   budget/mo:     $20.00                                        │
+│   spent:         $7.40  ██████░░░░░░░░░░ 37%                  │
+└────────────────────────────────────────────────────────────────┘
+
+> tasks Coder
+┌─ TASKS: Coder ─────────────────────────────────────────────────┐
+│   IN_PROGRESS  Refactor auth module to JWT (t-001)             │
+│   PENDING      Write unit tests for new auth flow (t-002)      │
+│   COMPLETED    Set up project scaffolding (t-003)              │
+└────────────────────────────────────────────────────────────────┘
+
+> logs ext-001
+┌─ LOGS: ext-001 ────────────────────────────────────────────────┐
+│ 2026-03-20T14:32:01Z task:started {"title":"Refactor auth..."}│
+│ 2026-03-20T14:32:45Z agent:heartbeat {}                       │
+│ 2026-03-20T14:33:12Z chat:message {"content":"Reading src.."}│
+│ 2026-03-20T14:35:01Z agent:heartbeat {}                       │
+└────────────────────────────────────────────────────────────────┘
+
+> tell Coder "Focus on the token refresh logic first"
+[tell -> Coder] Focus on the token refresh logic first
+
+> report Coder
+┌─ REPORT: Coder ────────────────────────────────────────────────┐
+│   type:          internal                                      │
+│   status:        active                                        │
+│   tasks:         1 pending, 1 active, 1 completed              │
+│                                                                │
+│   Recent tasks:                                                │
+│     in_progress  Refactor auth module to JWT                   │
+│     pending      Write unit tests for new auth flow            │
+│     completed    Set up project scaffolding                    │
+└────────────────────────────────────────────────────────────────┘
+```
+
+**From WebSocket -- stream everything to a custom dashboard:**
+
+```javascript
+const ws = new WebSocket("ws://localhost:3100");
+
+ws.onmessage = (event) => {
+  const { event: name, data } = JSON.parse(event.data);
+
+  if (name === "agent:heartbeat") {
+    console.log(`Agent ${data.agentId} is alive`);
+  }
+
+  if (name === "agent:task-completed") {
+    console.log(`Agent ${data.agentId} finished task ${data.taskId}`);
+  }
+
+  if (name === "chat:message") {
+    console.log(`[${data.sender}] ${data.content}`);
+  }
+};
+
+// Send commands through WebSocket
+ws.send(JSON.stringify({ type: "command", command: "agents" }));
+```
+
+### Budget Controls
+
+Every agent has a monthly budget. The heartbeat scheduler checks budget before executing. If an agent burns through its allocation, it gets auto-paused. You control spend per-agent and per-province.
+
+```
+> budget Coder 20
+* Budget for agent Coder set to $20.00/mo
+
+> costs
+┌─ BUDGET ───────────────────────────────────────────────────────┐
+│ AGENT          MONTHLY     SPENT     REMAINING   USAGE         │
+│ ─────────────  ─────────  ────────  ──────────  ──────         │
+│ Coder          $20.00     $7.40     $12.60      ██████░░░░ 37% │
+│ CodeReviewer   $10.00     $2.30     $7.70       ██░░░░░░░░ 23% │
+│ Writer         $15.00     $14.20    $0.80       █████████░ 95% │
+│                                                                │
+│ TOTAL          $45.00     $23.90    $21.10                     │
+└────────────────────────────────────────────────────────────────┘
+```
+
+Writer is at 95%. Next heartbeat will trigger `agent:budget-warning`. If it hits 100%, the agent pauses automatically. You decide when to resume and whether to increase the budget.
+
+### The Point
+
+You don't stare at a chat window wondering what your AI is doing. You walk into the room. The agent is there. Its status is visible. Its tasks are listed. Its budget gauge shows burn rate. Its logs show every action. And if you don't like what it's doing, you `pause` it, `reassign` the task, or `dismiss` it entirely.
+
+This is ops, not chat.
+
 ## API Reference
 
 | Method | Endpoint | Description |
