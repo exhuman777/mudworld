@@ -60,7 +60,7 @@ export function recruitCommand(orchestrator: AgentOrchestrator): CommandDef {
           name,
           role,
           type: "internal",
-          kingdomId: session.userId,
+          kingdomId: session.kingdomId,
         });
         return {
           success: true,
@@ -90,7 +90,7 @@ export function registerCommand(orchestrator: AgentOrchestrator): CommandDef {
       const agentName = name ?? `ext-${Date.now()}`;
       const agentRole = role ?? "external";
       try {
-        const agent = await orchestrator.registerAgent(agentName, agentRole, endpoint, session.userId);
+        const agent = await orchestrator.registerAgent(agentName, agentRole, endpoint, session.kingdomId);
         return {
           success: true,
           output: `External agent "${agent.name}" registered (id: ${agent.id}, endpoint: ${endpoint}).`,
@@ -116,7 +116,7 @@ export function dismissCommand(orchestrator: AgentOrchestrator): CommandDef {
       if (!name) {
         return { success: false, output: "Usage: dismiss <agent-name>" };
       }
-      const agent = await findAgentByName(orchestrator, name, session.userId);
+      const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${name}` };
       }
@@ -144,12 +144,12 @@ export function assignCommand(orchestrator: AgentOrchestrator): CommandDef {
       if (!name || !title) {
         return { success: false, output: 'Usage: assign <agent-name> "task title"' };
       }
-      const agent = await findAgentByName(orchestrator, name, session.userId);
+      const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${name}` };
       }
       try {
-        const task = await orchestrator.assignTask(agent.id, title, "", session.userId);
+        const task = await orchestrator.assignTask(agent.id, title, "", session.kingdomId);
         return {
           success: true,
           output: `Task "${task.title}" assigned to ${agent.name} (task id: ${task.id}).`,
@@ -175,7 +175,7 @@ export function tasksCommand(orchestrator: AgentOrchestrator): CommandDef {
       if (!name) {
         return { success: false, output: "Usage: tasks <agent-name>" };
       }
-      const agent = await findAgentByName(orchestrator, name, session.userId);
+      const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${name}` };
       }
@@ -210,7 +210,7 @@ export function reassignCommand(orchestrator: AgentOrchestrator): CommandDef {
       if (!taskId || !agentName) {
         return { success: false, output: "Usage: reassign <task-id> <agent-name>" };
       }
-      const agent = await findAgentByName(orchestrator, agentName, session.userId);
+      const agent = await findAgentByName(orchestrator, agentName, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${agentName}` };
       }
@@ -253,7 +253,7 @@ export function pauseCommand(orchestrator: AgentOrchestrator): CommandDef {
       if (!name) {
         return { success: false, output: "Usage: pause <agent-name>" };
       }
-      const agent = await findAgentByName(orchestrator, name, session.userId);
+      const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${name}` };
       }
@@ -295,7 +295,7 @@ export function resumeCommand(orchestrator: AgentOrchestrator): CommandDef {
       if (!name) {
         return { success: false, output: "Usage: resume <agent-name>" };
       }
-      const agent = await findAgentByName(orchestrator, name, session.userId);
+      const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${name}` };
       }
@@ -326,7 +326,7 @@ export function inspectCommand(orchestrator: AgentOrchestrator): CommandDef {
       if (!name) {
         return { success: false, output: "Usage: inspect <agent-name>" };
       }
-      const agent = await findAgentByName(orchestrator, name, session.userId);
+      const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${name}` };
       }
@@ -362,7 +362,7 @@ export function agentsCommand(orchestrator: AgentOrchestrator): CommandDef {
     usage: "agents",
     handler: async (session, _args) => {
       try {
-        const all = await orchestrator.listAgents(session.userId);
+        const all = await orchestrator.listAgents(session.kingdomId);
         if (all.length === 0) {
           return { success: true, output: "No agents in this kingdom." };
         }
@@ -394,7 +394,7 @@ export function costsCommand(orchestrator: AgentOrchestrator, budget: BudgetTrac
     usage: "costs",
     handler: async (session, _args) => {
       try {
-        const all = await orchestrator.listAgents(session.userId);
+        const all = await orchestrator.listAgents(session.kingdomId);
         if (all.length === 0) {
           return { success: true, output: "No agents to report costs for." };
         }
@@ -482,7 +482,7 @@ export function stationCommand(orchestrator: AgentOrchestrator, db: Database): C
       if (!name || !roomSlug) {
         return { success: false, output: "Usage: station <agent-name> <room-slug>" };
       }
-      const agent = await findAgentByName(orchestrator, name, session.userId);
+      const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${name}` };
       }
@@ -517,7 +517,7 @@ export function summonCommand(orchestrator: AgentOrchestrator): CommandDef {
       if (!name) {
         return { success: false, output: "Usage: summon <agent-name>" };
       }
-      const agent = await findAgentByName(orchestrator, name, session.userId);
+      const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${name}` };
       }
@@ -593,7 +593,7 @@ export function reportCommand(orchestrator: AgentOrchestrator): CommandDef {
       if (!name) {
         return { success: false, output: "Usage: report <agent-name>" };
       }
-      const agent = await findAgentByName(orchestrator, name, session.userId);
+      const agent = await findAgentByName(orchestrator, name, session.kingdomId);
       if (!agent) {
         return { success: false, output: `Agent not found: ${name}` };
       }

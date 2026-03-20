@@ -204,6 +204,7 @@ describe("Kingdom Command Flow (integration)", () => {
       userId: "kingdom-test",
       currentRoomId: "room-throne",
       username: "king",
+      kingdomId: "kingdom-test",
     };
   });
 

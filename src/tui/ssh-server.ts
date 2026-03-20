@@ -229,6 +229,7 @@ export function startSshServer(
             userId: "ssh-king",
             currentRoomId: config.defaultRoomId,
             username: "king",
+            kingdomId: config.kingdomId,
           };
 
           session.on("pty", (accept) => {
@@ -251,6 +252,7 @@ export function startSshServer(
               userId: "ssh-king-exec",
               currentRoomId: config.defaultRoomId,
               username: "king",
+              kingdomId: config.kingdomId,
             };
 
             const parsed = parse(info.command);

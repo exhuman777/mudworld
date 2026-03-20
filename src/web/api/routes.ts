@@ -31,6 +31,7 @@ export function createApiRouter(
     userId: "web-king",
     currentRoomId: config.defaultRoomId,
     username: "king",
+    kingdomId: config.kingdom.id,
   };
 
   // GET /api/kingdom
@@ -108,6 +109,7 @@ export function createApiRouter(
         userId: sessionId || "web-king",
         currentRoomId: roomId || webSession.currentRoomId,
         username: "king",
+        kingdomId: config.kingdom.id,
       };
 
       const parsed = parse(command);

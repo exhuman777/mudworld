@@ -61,9 +61,7 @@ export function mapCommand(engine: MudEngine): CommandDef {
     description: "Show an ASCII tree of the kingdom's provinces and rooms.",
     usage: "map [kingdomId]",
     handler: async (session, args) => {
-      // If a kingdomId arg is given use it, otherwise fall back to session.userId
-      // (kingdom ID will come from session in later tasks; for now accept explicit arg)
-      const kingdomId = args[0] ?? session.userId;
+      const kingdomId = args[0] ?? session.kingdomId;
       try {
         const provinces = await engine.getKingdomMap(kingdomId);
         if (provinces.length === 0) {

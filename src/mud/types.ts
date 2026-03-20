@@ -4,6 +4,7 @@ export interface Session {
   userId: string;
   currentRoomId: string;
   username: string;
+  kingdomId: string;
 }
 
 export interface RoomView {

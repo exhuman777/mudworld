@@ -120,7 +120,7 @@ describe("MudEngine", () => {
     let session: Session;
 
     beforeEach(() => {
-      session = { userId: "user-1", currentRoomId: "room-1", username: "Exhuman" };
+      session = { userId: "user-1", currentRoomId: "room-1", username: "Exhuman", kingdomId: "kingdom-1" };
     });
 
     it("moves to room via direction and returns new room view", async () => {

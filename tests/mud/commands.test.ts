@@ -6,6 +6,7 @@ const mockSession: Session = {
   userId: "user-1",
   currentRoomId: "room-1",
   username: "Exhuman",
+  kingdomId: "kingdom-1",
 };
 
 describe("parse", () => {
