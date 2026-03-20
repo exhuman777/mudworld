@@ -343,6 +343,9 @@ export function inspectCommand(orchestrator: AgentOrchestrator): CommandDef {
       const monthly = parseFloat(agent.budgetMonthly ?? "0");
       const spent = parseFloat(agent.budgetSpent ?? "0");
 
+      const agentSkills = (agent.skills as string[] | null) ?? [];
+      const hasPrompt = !!(agent.systemPrompt);
+
       const entries: [string, string][] = [
         ["id:", agent.id],
         ["role:", agent.role],
@@ -355,6 +358,8 @@ export function inspectCommand(orchestrator: AgentOrchestrator): CommandDef {
         ["heartbeat:", agent.heartbeatCron ?? dim("(none)")],
         ["budget/mo:", `$${monthly.toFixed(2)}`],
         ["spent:", `$${spent.toFixed(2)}  ${gauge(spent, monthly)}`],
+        ["skills:", agentSkills.length > 0 ? agentSkills.map((s) => cyan(s)).join(", ") : dim("(none)")],
+        ["prompt:", hasPrompt ? `${amber(String(agent.systemPrompt!.length))} chars ${dim(`(prompt ${agent.name} to view)`)}` : dim("(none)")],
         ["description:", agent.description ?? dim("(none)")],
         ["created:", agent.createdAt.toISOString()],
       ];

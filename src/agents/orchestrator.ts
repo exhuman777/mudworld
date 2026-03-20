@@ -22,6 +22,8 @@ export interface OrchestratorDb {
   updateTaskStatus(taskId: string, status: string): Promise<void>;
   getTasksByAgentId(agentId: string): Promise<TaskRecord[]>;
   getTaskById(id: string): Promise<TaskRecord | null>;
+  updateAgentPrompt(agentId: string, prompt: string): Promise<void>;
+  updateAgentSkills(agentId: string, skills: string[]): Promise<void>;
 }
 
 // Production adapter: wraps Drizzle db with the OrchestratorDb interface
@@ -44,6 +46,7 @@ export function createOrchestratorDb(db: Database): OrchestratorDb {
           budgetMonthly: input.budgetMonthly ?? "0",
           endpoint: input.endpoint ?? null,
           description: input.description ?? "",
+          systemPrompt: input.systemPrompt ?? "",
         })
         .returning();
       return result[0] as unknown as AgentRecord;
@@ -102,6 +105,14 @@ export function createOrchestratorDb(db: Database): OrchestratorDb {
     async getTaskById(id) {
       const result = await db.select().from(tasks).where(eq(tasks.id, id));
       return (result[0] as unknown as TaskRecord) ?? null;
+    },
+
+    async updateAgentPrompt(agentId, prompt) {
+      await db.update(agents).set({ systemPrompt: prompt }).where(eq(agents.id, agentId));
+    },
+
+    async updateAgentSkills(agentId, skills) {
+      await db.update(agents).set({ skills }).where(eq(agents.id, agentId));
     },
   };
 }
@@ -192,5 +203,15 @@ export class AgentOrchestrator {
 
   async getAgentTasks(agentId: string): Promise<TaskRecord[]> {
     return this.db.getTasksByAgentId(agentId);
+  }
+
+  async updatePrompt(agentId: string, prompt: string): Promise<void> {
+    await this.db.updateAgentPrompt(agentId, prompt);
+    this.bus.emit("agent:status", { agentId, status: "prompt-updated" });
+  }
+
+  async updateSkills(agentId: string, skills: string[]): Promise<void> {
+    await this.db.updateAgentSkills(agentId, skills);
+    this.bus.emit("agent:status", { agentId, status: "skills-updated" });
   }
 }

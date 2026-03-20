@@ -49,6 +49,7 @@ export const agents = pgTable("agents", {
   endpoint: text("endpoint"),
   lastSeen: timestamp("last_seen"),
   description: text("description").default(""),
+  systemPrompt: text("system_prompt").default(""),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

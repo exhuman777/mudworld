@@ -14,7 +14,7 @@ import {
   connectCommand,
   permissionsCommand,
 } from "./commands/kingdom-cmds.js";
-import { setupCommand, skillsCommand } from "./commands/setup-cmds.js";
+import { setupCommand, skillsCommand, promptCommand, equipCommand } from "./commands/setup-cmds.js";
 import {
   scanCommand,
   recruitCommand,
@@ -176,6 +176,8 @@ export class CommandRegistry {
       this.register(agentsCommand(orchestrator));
       this.register(summonCommand(orchestrator));
       this.register(reportCommand(orchestrator));
+      this.register(promptCommand(orchestrator));
+      this.register(equipCommand(orchestrator));
 
       if (db) {
         this.register(stationCommand(orchestrator, db));
@@ -222,6 +224,7 @@ export class CommandRegistry {
           "assign", "tasks", "reassign", "pause", "resume",
           "station", "summon", "scan", "costs", "logs",
           "tell", "broadcast",
+          "prompt", "equip",
         ];
         const utility = ["help", "skills"];
 

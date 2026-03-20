@@ -17,6 +17,7 @@ export interface AgentRecord {
   endpoint: string | null;
   lastSeen: Date | null;
   description: string | null;
+  systemPrompt: string | null;
   createdAt: Date;
 }
 
@@ -33,6 +34,7 @@ export interface CreateAgentInput {
   budgetMonthly?: string;
   endpoint?: string;
   description?: string;
+  systemPrompt?: string;
 }
 
 export interface AgentSummary {
