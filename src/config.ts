@@ -11,6 +11,9 @@ export const config = {
   ssh: {
     port: parseInt(process.env.SSH_PORT || "2222", 10),
     hostKeyPath: process.env.SSH_HOST_KEY_PATH || "./host.key",
+    host: process.env.SSH_HOST || "127.0.0.1",
+    authorizedKeysPath: process.env.SSH_AUTHORIZED_KEYS || "./authorized_keys",
+    password: process.env.SSH_PASSWORD || "",
   },
   web: {
     port: parseInt(process.env.WEB_PORT || "3100", 10),

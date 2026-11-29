@@ -11,9 +11,14 @@ import type { WidgetData } from "../widgets/types.js";
 import type { Session } from "../mud/types.js";
 import { parse } from "../mud/commands.js";
 import { amber, bold, dim, red, renderRoom } from "../mud/display.js";
+import { authConfigured, createAuthHandler, type SshAuthOptions } from "./ssh-auth.js";
 
 export interface SshServerConfig {
   port: number;
+  /** Interface to listen on. Default 127.0.0.1 (this machine only). */
+  host?: string;
+  /** Who may log in: authorized public keys and/or a password. */
+  auth: SshAuthOptions;
   hostKeyPath?: string;
   defaultRoomId: string;
   kingdomId: string;
@@ -287,6 +292,14 @@ export function startSshServer(
 ): Server {
   const hostKeyPath = config.hostKeyPath ?? path.join(process.cwd(), ".ssh", "mudworld_host_key");
   const hostKey = getOrCreateHostKey(hostKeyPath);
+  const host = config.host ?? "127.0.0.1";
+  const authenticate = createAuthHandler(config.auth);
+  if (!authConfigured(config.auth)) {
+    console.warn(
+      "[ssh] No authorized keys and no SSH_PASSWORD. Every login will be refused. " +
+        "Add your public key to the file in SSH_AUTHORIZED_KEYS (default ./authorized_keys)."
+    );
+  }
 
   const server = new Server(
     {
@@ -295,10 +308,8 @@ export function startSshServer(
     (client: Connection) => {
       console.log(`[ssh] Client connected`);
 
-      // V1: Accept all connections — single king, no auth needed
-      client.on("authentication", (ctx) => {
-        ctx.accept();
-      });
+      // Only listed public keys (or the configured password) get in.
+      client.on("authentication", authenticate);
 
       client.on("ready", () => {
         console.log(`[ssh] Client authenticated`);
@@ -373,8 +384,8 @@ export function startSshServer(
     }
   );
 
-  server.listen(config.port, "0.0.0.0", () => {
-    console.log(`[ssh] MUDWORLD SSH server listening on port ${config.port}`);
+  server.listen(config.port, host, () => {
+    console.log(`[ssh] MUDWORLD SSH server listening on ${host}:${config.port}`);
   });
 
   server.on("error", (err: Error) => {

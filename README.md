@@ -35,7 +35,7 @@ Most AI tools are a chat box. You type, it answers, the context dies. MUDWORLD g
 This is V1. Read before you rely on it.
 
 - The heartbeat scheduler checks budgets, logs pending tasks and emits events. It does not run agents or call external endpoints yet. Agents, tasks, budgets, rooms and feeds are tracked, not executed.
-- SSH accepts every connection without authentication and listens on `0.0.0.0`. Run it on a trusted machine or behind a firewall.
+- SSH lets in only the public keys listed in `authorized_keys` (or a password, if you set one). With nothing configured, every login is refused. It listens on `127.0.0.1` unless you set `SSH_HOST`.
 - The REST API needs a bearer token. The WebSocket at `/ws` has no auth.
 
 ## Quick start
@@ -50,6 +50,7 @@ cp .env.example .env      # set DATABASE_URL
 createdb mudworld         # or any database your DATABASE_URL points to
 pnpm db:migrate
 pnpm db:seed
+cp ~/.ssh/id_ed25519.pub authorized_keys   # your public key, one per line
 pnpm dev
 ```
 
@@ -58,6 +59,8 @@ In a second terminal:
 ```bash
 ssh -p 2222 king@localhost
 ```
+
+No SSH key yet? Run `ssh-keygen -t ed25519` first. To let a friend in, add their public key as a new line in `authorized_keys`.
 
 Type `help`. Then build something with a template:
 
@@ -213,6 +216,9 @@ Set these in `.env`. Defaults come from `src/config.ts`.
 | `KINGDOM_NAME` | `My Kingdom` | Kingdom to load. `db:seed` creates it, so use the same value for both |
 | `SSH_PORT` | `2222` | SSH port |
 | `SSH_HOST_KEY_PATH` | `./host.key` | Ed25519 host key, generated on first run |
+| `SSH_HOST` | `127.0.0.1` | Interface to listen on. `0.0.0.0` opens SSH to the network |
+| `SSH_AUTHORIZED_KEYS` | `./authorized_keys` | Public keys allowed to log in, OpenSSH format, one per line |
+| `SSH_PASSWORD` | empty | Optional password login. Empty means keys only |
 | `WEB_PORT` | `3100` | HTTP and WebSocket port |
 | `WEB_AUTH_TOKEN` | `changeme` | Bearer token for `/api` |
 | `API_AUTH_TOKEN` | `changeme` | Read by the config, not used yet |

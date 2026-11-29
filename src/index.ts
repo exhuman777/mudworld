@@ -10,6 +10,7 @@ import { ConnectorManager, createConnectorDb } from "./connectors/manager.js";
 import { WidgetRegistry } from "./widgets/registry.js";
 import { ProcessScanner } from "./agents/scanner.js";
 import { startSshServer } from "./tui/ssh-server.js";
+import { loadAuthorizedKeys } from "./tui/ssh-auth.js";
 import { startWebServer } from "./web/server.js";
 import { eq } from "drizzle-orm";
 import { kingdoms } from "./db/schema.js";
@@ -85,7 +86,12 @@ async function boot() {
   const sshServer = startSshServer(
     {
       port: config.ssh.port,
+      host: config.ssh.host,
       hostKeyPath: config.ssh.hostKeyPath,
+      auth: {
+        keys: loadAuthorizedKeys(config.ssh.authorizedKeysPath),
+        password: config.ssh.password,
+      },
       defaultRoomId,
       kingdomId: kingdom.id,
     },
