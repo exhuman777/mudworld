@@ -5,10 +5,11 @@ import { Layout } from "./components/Layout.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { RoomView } from "./components/RoomView.js";
 import { CommandInput } from "./components/CommandInput.js";
+import { getToken } from "./token.js";
 
 const WS_URL =
   typeof window !== "undefined"
-    ? `ws://${window.location.host}/ws`
+    ? `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws?token=${encodeURIComponent(getToken())}`
     : "ws://localhost:3100/ws";
 
 export function App() {

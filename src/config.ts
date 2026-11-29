@@ -17,9 +17,7 @@ export const config = {
   },
   web: {
     port: parseInt(process.env.WEB_PORT || "3100", 10),
-    authToken: process.env.WEB_AUTH_TOKEN || "changeme",
-  },
-  api: {
-    authToken: process.env.API_AUTH_TOKEN || "changeme",
+    host: process.env.WEB_HOST || "127.0.0.1",
+    authToken: process.env.WEB_AUTH_TOKEN || "",
   },
 };

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { forgetToken, getToken } from "../token.js";
 import type { WsMessage } from "./useWebSocket.js";
 
 export interface AgentRecord {
@@ -47,10 +48,8 @@ export interface KingdomState {
 }
 
 const API_BASE = "/api";
-const AUTH_TOKEN = "changeme"; // In production this comes from env/config
-
 function authHeaders(): HeadersInit {
-  return { Authorization: `Bearer ${AUTH_TOKEN}`, "Content-Type": "application/json" };
+  return { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" };
 }
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -58,6 +57,10 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
     headers: { ...authHeaders(), ...(options?.headers ?? {}) },
   });
+  if (res.status === 401) {
+    forgetToken();
+    throw new Error("Wrong or missing token. Reload the page and paste the token from the server console.");
+  }
   if (!res.ok) {
     const err = (await res.json().catch(() => ({ error: res.statusText }))) as { error: string };
     throw new Error(err.error || res.statusText);

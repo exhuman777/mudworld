@@ -36,7 +36,7 @@ This is V1. Read before you rely on it.
 
 - The heartbeat scheduler checks budgets, logs pending tasks and emits events. It does not run agents or call external endpoints yet. Agents, tasks, budgets, rooms and feeds are tracked, not executed.
 - SSH lets in only the public keys listed in `authorized_keys` (or a password, if you set one). With nothing configured, every login is refused. It listens on `127.0.0.1` unless you set `SSH_HOST`.
-- The REST API needs a bearer token. The WebSocket at `/ws` has no auth.
+- The dashboard, REST API and WebSocket need a token. Without `WEB_AUTH_TOKEN` the server makes a random one at every start and prints a login link. They listen on `127.0.0.1` unless you set `WEB_HOST`.
 
 ## Quick start
 
@@ -168,7 +168,9 @@ Every SSH, REST and WebSocket command goes through one command registry. Every a
 
 ### Web dashboard and API
 
-The API and WebSocket run on `WEB_PORT` (default 3100). The React dashboard sits in `src/web/client`. The server serves it from `dist/client` when that folder exists. Build it with `pnpm exec vite build`. The dashboard calls the API with the token `changeme`, so keep `WEB_AUTH_TOKEN` at its default if you use it.
+The API and WebSocket run on `WEB_PORT` (default 3100). The React dashboard sits in `src/web/client`. The server serves it from `dist/client` when that folder exists. Build it with `pnpm exec vite build`.
+
+At startup the server prints a link like `http://localhost:3100/#token=...`. Open it once: the browser keeps the token and removes it from the address bar. Set your own `WEB_AUTH_TOKEN` (for example `openssl rand -base64 24`) if you want the same token after every restart.
 
 ```bash
 curl -H "Authorization: Bearer $WEB_AUTH_TOKEN" http://localhost:3100/api/agents
@@ -192,7 +194,7 @@ curl -X POST http://localhost:3100/api/command \
 WebSocket:
 
 ```javascript
-const ws = new WebSocket("ws://localhost:3100/ws");
+const ws = new WebSocket(`ws://localhost:3100/ws?token=${process.env.WEB_AUTH_TOKEN}`);
 
 ws.onmessage = (e) => {
   const { event, data } = JSON.parse(e.data);
@@ -220,10 +222,8 @@ Set these in `.env`. Defaults come from `src/config.ts`.
 | `SSH_AUTHORIZED_KEYS` | `./authorized_keys` | Public keys allowed to log in, OpenSSH format, one per line |
 | `SSH_PASSWORD` | empty | Optional password login. Empty means keys only |
 | `WEB_PORT` | `3100` | HTTP and WebSocket port |
-| `WEB_AUTH_TOKEN` | `changeme` | Bearer token for `/api` |
-| `API_AUTH_TOKEN` | `changeme` | Read by the config, not used yet |
-
-Change `WEB_AUTH_TOKEN` before you expose the port.
+| `WEB_HOST` | `127.0.0.1` | Interface to listen on. `0.0.0.0` opens the dashboard to the network |
+| `WEB_AUTH_TOKEN` | empty | Token for the dashboard, `/api` and `/ws`. Empty or `changeme` means a random token per run |
 
 ## Scripts
 
